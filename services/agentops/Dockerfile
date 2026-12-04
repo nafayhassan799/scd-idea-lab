@@ -1,0 +1,14 @@
+FROM python:3.12.10-slim AS build
+WORKDIR /build
+COPY services/verdict/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt httpx2==2.17.0 psycopg[binary]==3.3.9 psycopg-pool==3.3.3
+
+FROM python:3.12.10-slim
+WORKDIR /app
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+COPY --from=build /install /usr/local
+COPY contracts/*.py ./contracts/
+COPY services/agentops ./services/agentops
+USER 10001
+EXPOSE 8000
+CMD ["python", "-m", "uvicorn", "services.agentops.main:app", "--host", "0.0.0.0", "--port", "8000"]

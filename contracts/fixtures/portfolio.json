@@ -1,0 +1,31 @@
+{
+  "schema_version": "1",
+  "run_id": "fixture-portfolio-run",
+  "idea_id": "fixture-campus-tool",
+  "version": 1,
+  "profile": {
+    "user_id": "fixture-student",
+    "version": 1,
+    "skills": ["Python", "SQL"],
+    "hours_per_week": 10,
+    "weeks_available": 8,
+    "team_size": 2,
+    "compute": "laptop",
+    "goal": "portfolio",
+    "interests": ["education"]
+  },
+  "evidence": [
+    {"evidence_id": "card-a#c0", "card_id": "card-a", "quote": "We repeat the same manual import each week.", "source": "fixture-forum", "independent_source_id": "origin-a", "url": "https://example.com/source-a"},
+    {"evidence_id": "card-b#c0", "card_id": "card-b", "quote": "Some teams use a similar tool without automated import.", "source": "fixture-catalog", "independent_source_id": "origin-b", "url": "https://example.com/source-b"},
+    {"evidence_id": "card-c#c0", "card_id": "card-c", "quote": "The sample implementation took 60 hours.", "source": "fixture-catalog", "independent_source_id": "origin-c", "url": "https://example.com/source-c"}
+  ],
+  "scores": [
+    {"status": "scored", "dimension": "demand_pain", "score": 3.5, "confidence": 0.85, "reason": "Recurring manual work.", "rubric_version": "fixture@1", "model": "recorded-fixture", "evidence_ids": ["card-a#c0"]},
+    {"status": "scored", "dimension": "competition", "score": 2, "confidence": 0.65, "reason": "Existing tools overlap.", "rubric_version": "fixture@1", "model": "recorded-fixture", "evidence_ids": ["card-b#c0"]},
+    {"status": "scored", "dimension": "differentiation", "score": 3, "confidence": 0.8, "reason": "Automatic import fills a gap.", "rubric_version": "fixture@1", "model": "recorded-fixture", "evidence_ids": ["card-a#c0", "card-b#c0"]},
+    {"status": "scored", "dimension": "feasibility", "score": 4, "confidence": 0.85, "reason": "Estimated hours fit the profile.", "rubric_version": "fixture@1", "model": "recorded-fixture", "evidence_ids": ["card-c#c0"]},
+    {"status": "scored", "dimension": "risk", "score": 3.5, "confidence": 0.8, "reason": "Bounded import scope.", "rubric_version": "fixture@1", "model": "recorded-fixture", "evidence_ids": ["card-c#c0"]},
+    {"status": "scored", "dimension": "learning", "score": 4.5, "confidence": 0.8, "reason": "Work involves integration and structured data.", "rubric_version": "fixture@1", "model": "recorded-fixture", "evidence_ids": ["card-c#c0"]}
+  ],
+  "estimated_effort": {"hours": 60, "evidence_ids": ["card-c#c0"]}
+}

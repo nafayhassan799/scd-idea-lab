@@ -1,0 +1,24 @@
+{
+  "schema_version": "1",
+  "run_id": "fixture-test-triage-run",
+  "idea_id": "fixture-test-triage",
+  "version": 1,
+  "profile": {
+    "user_id": "fixture-student", "version": 1, "skills": ["Python"], "hours_per_week": 10,
+    "weeks_available": 8, "team_size": 2, "compute": "laptop", "goal": "portfolio"
+  },
+  "evidence": [
+    {"evidence_id":"triage-pain#c0","card_id":"triage-pain","quote":"We check individual failed runs by hand because the CI view has no weekly summary of recurring test failures.","source":"fixture-forum","independent_source_id":"triage-a","url":"https://example.com/triage-pain"},
+    {"evidence_id":"triage-competition#c0","card_id":"triage-competition","quote":"Two CI providers offer historical failure trends. Their dashboards are built for CI administrators.","source":"fixture-catalog","independent_source_id":"triage-b","url":"https://example.com/triage-competition"},
+    {"evidence_id":"triage-build#c0","card_id":"triage-build","quote":"A read-only prototype parsed public CI logs and grouped test names in 36 hours using Python and SQLite.","source":"fixture-catalog","independent_source_id":"triage-c","url":"https://example.com/triage-build"}
+  ],
+  "scores": [
+    {"status":"scored","dimension":"demand_pain","score":3.5,"confidence":0.8,"reason":"Teams report recurring failures without a weekly digest.","rubric_version":"fixture@1","model":"recorded-fixture","evidence_ids":["triage-pain#c0"]},
+    {"status":"scored","dimension":"competition","score":2,"confidence":0.76,"reason":"Two providers already show trends.","rubric_version":"fixture@1","model":"recorded-fixture","evidence_ids":["triage-competition#c0"]},
+    {"status":"scored","dimension":"differentiation","score":3,"confidence":0.76,"reason":"The digest targets small student teams.","rubric_version":"fixture@1","model":"recorded-fixture","evidence_ids":["triage-pain#c0","triage-competition#c0"]},
+    {"status":"scored","dimension":"feasibility","score":3.5,"confidence":0.82,"reason":"A comparable prototype needed 36 hours.","rubric_version":"fixture@1","model":"recorded-fixture","evidence_ids":["triage-build#c0"]},
+    {"status":"scored","dimension":"risk","score":3.5,"confidence":0.75,"reason":"The prototype read public CI data.","rubric_version":"fixture@1","model":"recorded-fixture","evidence_ids":["triage-build#c0"]},
+    {"status":"scored","dimension":"learning","score":3,"confidence":0.76,"reason":"The project involves log parsing and database aggregation.","rubric_version":"fixture@1","model":"recorded-fixture","evidence_ids":["triage-build#c0"]}
+  ],
+  "estimated_effort": {"hours":36,"evidence_ids":["triage-build#c0"]}
+}

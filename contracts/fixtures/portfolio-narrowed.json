@@ -1,0 +1,20 @@
+{
+  "evidence": {
+    "evidence_id": "card-narrow-campus#c0",
+    "card_id": "card-narrow-campus",
+    "quote": "Existing systems serve large departments. Our student clubs need a small, read-only import that checks CSV headers.",
+    "source": "fixture-forum",
+    "independent_source_id": "origin-narrow-campus",
+    "url": "https://example.com/source-narrow-campus"
+  },
+  "score": {
+    "status": "scored",
+    "dimension": "competition",
+    "score": 3,
+    "confidence": 0.65,
+    "reason": "The smaller student-club segment has fewer direct competitors than the general campus import market.",
+    "rubric_version": "fixture@1",
+    "model": "recorded-fixture",
+    "evidence_ids": ["card-narrow-campus#c0"]
+  }
+}

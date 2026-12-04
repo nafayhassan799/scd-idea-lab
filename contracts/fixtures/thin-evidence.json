@@ -1,0 +1,27 @@
+{
+  "schema_version": "1",
+  "run_id": "fixture-thin-run",
+  "idea_id": "fixture-untested-tool",
+  "version": 1,
+  "profile": {
+    "user_id": "fixture-student",
+    "version": 1,
+    "skills": ["Python"],
+    "hours_per_week": 10,
+    "weeks_available": 8,
+    "team_size": 1,
+    "compute": "laptop",
+    "goal": "course_project"
+  },
+  "evidence": [
+    {"evidence_id": "card-a#c0", "card_id": "card-a", "quote": "An isolated mention of the idea.", "source": "fixture-forum", "independent_source_id": "origin-a", "url": "https://example.com/source-a"}
+  ],
+  "scores": [
+    {"status": "abstained", "dimension": "demand_pain", "reason": "Too few independent mentions.", "rubric_version": "fixture@1"},
+    {"status": "abstained", "dimension": "competition", "reason": "Competitor information is missing.", "rubric_version": "fixture@1"},
+    {"status": "abstained", "dimension": "differentiation", "reason": "No comparable products were retrieved.", "rubric_version": "fixture@1"},
+    {"status": "abstained", "dimension": "feasibility", "reason": "No effort estimate backed by evidence.", "rubric_version": "fixture@1"},
+    {"status": "abstained", "dimension": "risk", "reason": "Risk evidence is missing.", "rubric_version": "fixture@1"},
+    {"status": "abstained", "dimension": "learning", "reason": "No evidence of what the build requires.", "rubric_version": "fixture@1"}
+  ]
+}

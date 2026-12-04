@@ -1,0 +1,57 @@
+{
+  "version": "critic-recorded@1",
+  "rubric_version": "fixture@1",
+  "model": "recorded-fixture",
+  "rules": [
+    {
+      "dimension": "demand_pain",
+      "claim": "Recurring manual work.",
+      "passages": ["repeat the same manual import", "each week"],
+      "supported": "The cited passage describes the same manual import being repeated each week.",
+      "unsupported": "The citations do not show that the manual work recurs."
+    },
+    {
+      "dimension": "competition",
+      "claim": "Existing tools overlap.",
+      "passages": ["use a similar tool"],
+      "supported": "The citation explicitly names use of a similar tool.",
+      "unsupported": "The citations do not establish overlap with a similar tool."
+    },
+    {
+      "dimension": "competition",
+      "claim": "The smaller student-club segment has fewer direct competitors than the general campus import market.",
+      "passages": ["found fewer direct competitors for student clubs"],
+      "supported": "The citation compares direct competition for student clubs with the general campus market.",
+      "unsupported": "The cited request for a small importer shows a need, but it does not compare competitor counts across those markets."
+    },
+    {
+      "dimension": "differentiation",
+      "claim": "Automatic import fills a gap.",
+      "passages": ["repeat the same manual import", "without automated import"],
+      "supported": "One cited passage describes the repeated manual step. The other describes a similar tool that lacks automation.",
+      "unsupported": "The citations do not establish both the repeated task and the missing feature."
+    },
+    {
+      "dimension": "feasibility",
+      "claim": "Estimated hours fit the profile.",
+      "passages": ["sample implementation took"],
+      "check_effort": true,
+      "supported": "The citation reports a comparable build time and the recorded estimate fits the saved profile.",
+      "unsupported": "The citations and saved profile do not establish that the build estimate fits."
+    },
+    {
+      "dimension": "risk",
+      "claim": "Bounded import scope.",
+      "passages": ["access is read-only", "does not retain uploaded data"],
+      "supported": "The cited passages describe read-only access and no retained uploads.",
+      "unsupported": "The cited build-time estimate gives no evidence for limits on access or upload retention."
+    },
+    {
+      "dimension": "learning",
+      "claim": "Work involves integration and structured data.",
+      "passages": ["integrates with", "structured data"],
+      "supported": "The citations describe both the integration work and the use of structured data.",
+      "unsupported": "The cited build-time estimate does not establish the integration or structured-data work."
+    }
+  ]
+}

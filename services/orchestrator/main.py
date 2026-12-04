@@ -1,0 +1,495 @@
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from os import environ
+from pathlib import Path
+from time import monotonic, perf_counter
+from typing import Annotated
+from uuid import UUID, uuid4
+
+import httpx2
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Path as PathParam
+from fastapi.responses import StreamingResponse
+from psycopg import OperationalError
+from psycopg_pool import PoolTimeout
+
+from contracts.challenge import ChallengeDraft, ChallengeHistory, CompletedChallenge
+from contracts.discovery import DiscoverInput, DiscoverResults, DiscoverStarted
+from contracts.guidance import BudgetDecision, ClarificationAnswer
+from contracts.validation import (
+    IDEA_ID_PATTERN,
+    ApplyIdeaWhatIf,
+    DimensionComparison,
+    IdeaWhatIf,
+    RunComparison,
+    RunHistory,
+    RunSnapshot,
+    RunStarted,
+    RunStatus,
+    RunWhatIfContext,
+    ValidateInput,
+)
+from contracts.verdict import Dimension, VerdictRequest, VerdictResponse
+from services.orchestrator import challenges as claim_review
+from services.orchestrator.discovery import discover as plan_discovery
+from services.orchestrator.guidance import recorded_budget
+from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns
+from services.orchestrator.revisions import (
+    RecordedRevision,
+    apply_recorded_change,
+    available_changes,
+)
+
+FIXTURES = Path(__file__).resolve().parents[2] / "contracts" / "fixtures"
+FIXTURE_NAMES = ("portfolio", "thin-evidence", "test-triage")
+STREAM_CHECKPOINTS = (
+    RunStatus.COMPLETED,
+    RunStatus.FAILED,
+    RunStatus.WAITING_CLARIFICATION,
+    RunStatus.WAITING_APPROVAL,
+)
+GUIDED_BUDGET = recorded_budget()
+OwnerId = Annotated[UUID, Header(alias="X-Run-Owner")]
+IdeaPath = Annotated[str, PathParam(pattern=IDEA_ID_PATTERN)]
+LOGGER = logging.getLogger(__name__)
+
+
+async def evaluate_claim(
+    repository: PostgresRuns,
+    client: httpx2.AsyncClient,
+    claim: Claim,
+) -> None:
+    if claim.attempts > 3:
+        await repository.finish(claim, "Validation was interrupted three times.")
+        return
+    if not await repository.record_tool_call(claim):
+        return
+    request = claim.request
+    started = perf_counter()
+    try:
+        async with asyncio.timeout(12):
+            response = await client.post(
+                "/verdict", json=request.model_dump(mode="json")
+            )
+        response.raise_for_status()
+        result = VerdictResponse.model_validate_json(response.content)
+        if (
+            result.run_id != request.run_id
+            or result.idea_id != request.idea_id
+            or result.version != request.version
+            or result.profile_version != request.profile.version
+        ):
+            raise ValueError("Verdict identifiers do not match the run.")
+    except (httpx2.HTTPError, TimeoutError, ValueError):
+        await repository.finish(
+            claim,
+            "The Verdict Engine did not return a usable result.",
+            duration_ms=(perf_counter() - started) * 1000,
+        )
+        return
+    await repository.finish(
+        claim,
+        "Verdict ready.",
+        result,
+        duration_ms=(perf_counter() - started) * 1000,
+    )
+
+
+async def process_queue(repository: PostgresRuns, client: httpx2.AsyncClient) -> None:
+    while True:
+        try:
+            claim = await repository.claim()
+            if claim:
+                await evaluate_claim(repository, client, claim)
+                continue
+        except (OperationalError, PoolTimeout):
+            LOGGER.warning("Run worker temporarily lost its database connection.")
+        await asyncio.sleep(0.25)
+
+
+def create_app(
+    verdict_url: str | None = None,
+    fixture_mode: bool | None = None,
+    transport: httpx2.AsyncBaseTransport | None = None,
+    database_url: str | None = None,
+) -> FastAPI:
+    fixtures: dict[str, VerdictRequest] = {}
+    revision: RecordedRevision | None = None
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        nonlocal revision
+        enabled = (
+            fixture_mode
+            if fixture_mode is not None
+            else environ.get("VALIDATION_FIXTURE_MODE") == "1"
+        )
+        if enabled:
+            fixtures.update(
+                {
+                    name: VerdictRequest.model_validate_json(
+                        (FIXTURES / f"{name}.json").read_text(encoding="utf-8")
+                    )
+                    for name in FIXTURE_NAMES
+                }
+            )
+            revision = RecordedRevision.model_validate_json(
+                (FIXTURES / "portfolio-narrowed.json").read_text(encoding="utf-8")
+            )
+        database = database_url or environ.get("DATABASE_URL")
+        if not database and not environ.get("PGHOST"):
+            raise RuntimeError(
+                "DATABASE_URL or PGHOST is required for the orchestrator."
+            )
+        repository = PostgresRuns(database or "")
+        await repository.pool.open()
+        try:
+            await repository.pool.wait(timeout=10)
+            await repository.migrate()
+            url = verdict_url or environ.get("VERDICT_API_URL", "http://127.0.0.1:8000")
+            critic_url = environ.get("CRITIC_API_URL", "http://127.0.0.1:8005")
+            ideation_url = environ.get("IDEATION_API_URL", "http://127.0.0.1:8006")
+            async with (
+                httpx2.AsyncClient(
+                    base_url=url, transport=transport, timeout=5, trust_env=False
+                ) as client,
+                httpx2.AsyncClient(
+                    base_url=critic_url, timeout=5, trust_env=False
+                ) as critic,
+                httpx2.AsyncClient(
+                    base_url=ideation_url, timeout=5, trust_env=False
+                ) as ideation,
+            ):
+                application.state.verdict_client = client
+                application.state.critic_client = critic
+                application.state.ideation_client = ideation
+                application.state.repository = repository
+                worker = (
+                    asyncio.create_task(process_queue(repository, client))
+                    if enabled
+                    else None
+                )
+                try:
+                    yield
+                finally:
+                    if worker is not None:
+                        worker.cancel()
+                        with suppress(asyncio.CancelledError):
+                            await worker
+        finally:
+            await repository.pool.close()
+            fixtures.clear()
+            revision = None
+
+    application = FastAPI(title="Idea Generator Orchestrator", lifespan=lifespan)
+
+    def store() -> PostgresRuns:
+        return application.state.repository
+
+    async def find_run(run_id: UUID, owner: UUID) -> RunSnapshot:
+        result = await store().snapshot(run_id, owner)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Run not found.")
+        return result
+
+    async def find_idea(idea_id: str, owner: UUID) -> RunWhatIfContext:
+        base = await store().latest(UUID(idea_id.removeprefix("idea-")), owner)
+        if base is None:
+            raise HTTPException(status_code=404, detail="Idea not found.")
+        return base
+
+    async def stream(run_id: UUID, cursor: int) -> AsyncIterator[str]:
+        heartbeat = monotonic()
+        while (batch := await store().events(run_id, cursor)) is not None:
+            state, events = batch
+            for event in events:
+                cursor = event.sequence
+                yield f"id: {cursor}\nevent: progress\ndata: {event.model_dump_json()}\n\n"
+                heartbeat = monotonic()
+            if state in STREAM_CHECKPOINTS:
+                return
+            if monotonic() - heartbeat >= 4:
+                yield ": keepalive\n\n"
+                heartbeat = monotonic()
+            await asyncio.sleep(0.25)
+
+    @application.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "alive"}
+
+    @application.get("/ready")
+    async def ready() -> dict[str, str]:
+        if not fixtures:
+            raise HTTPException(
+                status_code=503, detail="Recorded validation is disabled."
+            )
+        client: httpx2.AsyncClient = application.state.verdict_client
+        critic: httpx2.AsyncClient = application.state.critic_client
+        ideation: httpx2.AsyncClient = application.state.ideation_client
+        try:
+            await store().ready()
+            (await client.get("/ready")).raise_for_status()
+            (await critic.get("/ready")).raise_for_status()
+            (await ideation.get("/ready")).raise_for_status()
+        except (httpx2.HTTPError, OperationalError, PoolTimeout) as error:
+            raise HTTPException(
+                status_code=503, detail="Validation is unavailable."
+            ) from error
+        return {"status": "ready", "mode": "recorded"}
+
+    @application.post("/validate", status_code=202)
+    async def validate(body: ValidateInput, owner: OwnerId) -> RunStarted:
+        if not fixtures:
+            raise HTTPException(
+                status_code=503, detail="Recorded validation is disabled."
+            )
+        if body.profile.user_id != str(owner):
+            raise HTTPException(
+                status_code=422, detail="Profile does not belong to the run owner."
+            )
+        run_id = uuid4().hex
+        guided = body.fixture == "guided-evidence"
+        request = fixtures["thin-evidence" if guided else body.fixture].model_copy(
+            update={
+                "run_id": run_id,
+                "idea_id": f"idea-{run_id}",
+                "profile": body.profile,
+            }
+        )
+        await store().enqueue(
+            body.title,
+            body.idea,
+            request,
+            body.fixture,
+            budget=GUIDED_BUDGET if guided else None,
+        )
+        return RunStarted(
+            run_id=run_id,
+            idea_id=request.idea_id,
+            version=1,
+            status=RunStatus.WAITING_CLARIFICATION if guided else RunStatus.QUEUED,
+        )
+
+    @application.post("/discover", status_code=202)
+    async def discover(body: DiscoverInput, owner: OwnerId) -> DiscoverStarted:
+        if not fixtures:
+            raise HTTPException(
+                status_code=503, detail="Recorded discovery is disabled."
+            )
+        if body.profile.user_id != str(owner):
+            raise HTTPException(
+                status_code=422, detail="Profile does not belong to the run owner."
+            )
+        try:
+            async with asyncio.timeout(8):
+                record, candidates = await plan_discovery(
+                    body,
+                    application.state.ideation_client,
+                    application.state.critic_client,
+                    fixtures,
+                )
+        except (httpx2.HTTPError, TimeoutError, ValueError, KeyError) as error:
+            raise HTTPException(
+                status_code=503, detail="Discover is unavailable. Try again."
+            ) from error
+        run_id = uuid4()
+        await store().save_discovery(run_id, body, record, candidates)
+        return DiscoverStarted(run_id=run_id.hex)
+
+    @application.get("/discover/{run_id}")
+    async def discovery(run_id: UUID, owner: OwnerId) -> DiscoverResults:
+        result = await store().discovery(run_id, owner)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Discover run not found.")
+        return result
+
+    @application.get("/runs")
+    async def history(
+        owner: OwnerId,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> RunHistory:
+        return await store().history(owner, limit, offset)
+
+    @application.get("/ideas")
+    async def ideas(
+        owner: OwnerId,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> RunHistory:
+        return await store().ideas(owner, limit, offset)
+
+    @application.get("/ideas/{idea_id}/versions")
+    async def versions(
+        idea_id: IdeaPath,
+        owner: OwnerId,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    ) -> RunHistory:
+        await find_idea(idea_id, owner)
+        return await store().versions(
+            UUID(idea_id.removeprefix("idea-")), owner, limit, offset
+        )
+
+    @application.get("/ideas/{idea_id}/whatif")
+    async def what_if(idea_id: IdeaPath, owner: OwnerId) -> IdeaWhatIf:
+        base = await find_idea(idea_id, owner)
+        return IdeaWhatIf(
+            idea_id=idea_id,
+            base_version=base.version,
+            options=available_changes(base, revision) if revision is not None else [],
+        )
+
+    @application.post("/ideas/{idea_id}/whatif", status_code=202)
+    async def apply(
+        idea_id: IdeaPath, body: ApplyIdeaWhatIf, owner: OwnerId
+    ) -> RunStarted:
+        base = await find_idea(idea_id, owner)
+        if revision is None:
+            raise HTTPException(
+                status_code=503, detail="Recorded validation is disabled."
+            )
+        if base.version != body.base_version:
+            raise HTTPException(
+                status_code=409, detail="The idea changed. Refresh its latest version."
+            )
+        if body.change_id not in {
+            change.change_id for change in available_changes(base, revision)
+        }:
+            raise HTTPException(
+                status_code=409,
+                detail="This change is unavailable for the latest version.",
+            )
+        run_id = uuid4()
+        idea, request, fixture = apply_recorded_change(base, revision, run_id)
+        if not await store().enqueue_revision(base.title, idea, request, fixture):
+            raise HTTPException(
+                status_code=409, detail="The idea changed. Refresh its latest version."
+            )
+        return RunStarted(run_id=run_id.hex, idea_id=idea_id, version=request.version)
+
+    @application.get("/compare")
+    async def compare(left: UUID, right: UUID, owner: OwnerId) -> RunComparison:
+        first, second = await asyncio.gather(
+            find_run(left, owner), find_run(right, owner)
+        )
+        if first.result is None or second.result is None:
+            raise HTTPException(
+                status_code=409, detail="Both runs need a verdict before comparison."
+            )
+        left_scores = {score.dimension: score for score in first.result.scores}
+        right_scores = {score.dimension: score for score in second.result.scores}
+        if set(left_scores) != set(Dimension) or set(right_scores) != set(Dimension):
+            raise HTTPException(
+                status_code=409, detail="A verdict is missing scoring dimensions."
+            )
+        return RunComparison(
+            left=first,
+            right=second,
+            dimensions=[
+                DimensionComparison(
+                    dimension=d, left=left_scores[d], right=right_scores[d]
+                )
+                for d in Dimension
+            ],
+        )
+
+    @application.post("/ideas/{idea_id}/challenge")
+    async def challenge(
+        idea_id: IdeaPath, body: ChallengeDraft, owner: OwnerId
+    ) -> CompletedChallenge:
+        base = await find_idea(idea_id, owner)
+        stored = await store().challenge(
+            UUID(idea_id.removeprefix("idea-")),
+            owner,
+            body.base_version,
+            body.dimension,
+        )
+        if stored is not None:
+            return stored
+        if base.version != body.base_version:
+            raise HTTPException(
+                status_code=409, detail="The idea changed. Refresh its latest version."
+            )
+        payload = claim_review.check_input(base, body.dimension)
+        if payload is None:
+            raise HTTPException(
+                status_code=409,
+                detail="This dimension has no completed claim to review.",
+            )
+        started = perf_counter()
+        try:
+            async with asyncio.timeout(8):
+                review = await claim_review.review(
+                    application.state.critic_client, payload
+                )
+        except (httpx2.HTTPError, TimeoutError, ValueError) as error:
+            raise HTTPException(
+                status_code=503,
+                detail="The Critic could not review this claim. Try again.",
+            ) from error
+        record, revision = claim_review.complete(base, payload.score, review)
+        record.duration_ms = (perf_counter() - started) * 1000
+        saved = await store().record_challenge(base, record, revision)
+        if saved is None:
+            raise HTTPException(
+                status_code=409, detail="The idea changed. Refresh its latest version."
+            )
+        return saved
+
+    @application.get("/runs/{run_id}/challenges")
+    async def challenges(run_id: UUID, owner: OwnerId) -> ChallengeHistory:
+        await find_run(run_id, owner)
+        return ChallengeHistory(items=await store().challenges(run_id, owner))
+
+    @application.get("/runs/{run_id}")
+    async def status(run_id: UUID, owner: OwnerId) -> RunSnapshot:
+        return await find_run(run_id, owner)
+
+    @application.post("/runs/{run_id}/answer")
+    async def answer(
+        run_id: UUID, owner: OwnerId, body: ClarificationAnswer
+    ) -> RunSnapshot:
+        if not fixtures:
+            raise HTTPException(
+                status_code=503, detail="Recorded validation is disabled."
+            )
+        try:
+            if not await store().answer(run_id, owner, body.audience):
+                raise HTTPException(status_code=404, detail="Run not found.")
+        except GuidanceConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        return await find_run(run_id, owner)
+
+    @application.post("/runs/{run_id}/approve")
+    async def approve(
+        run_id: UUID, owner: OwnerId, body: BudgetDecision
+    ) -> RunSnapshot:
+        if not fixtures:
+            raise HTTPException(
+                status_code=503, detail="Recorded validation is disabled."
+            )
+        try:
+            if not await store().approve(
+                run_id, owner, body.decision, fixtures["portfolio"]
+            ):
+                raise HTTPException(status_code=404, detail="Run not found.")
+        except GuidanceConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        return await find_run(run_id, owner)
+
+    @application.get("/runs/{run_id}/events")
+    async def events(
+        run_id: UUID,
+        owner: OwnerId,
+        cursor: Annotated[int, Header(alias="Last-Event-ID", ge=0, le=2147483647)] = 0,
+    ) -> StreamingResponse:
+        await find_run(run_id, owner)
+        return StreamingResponse(stream(run_id, cursor), media_type="text/event-stream")
+
+    return application
+
+
+app = create_app()

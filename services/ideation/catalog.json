@@ -1,0 +1,54 @@
+[
+  {
+    "key": "campus-import",
+    "title": "Campus import helper",
+    "idea": "Help student societies validate CSV headers and import member lists without repeating manual checks.",
+    "niche": "Education",
+    "fit": "The recorded version needs Python or SQL and has an estimated build time of 60 hours.",
+    "gap": "Student groups repeat manual imports and a similar product lacks automated import.",
+    "tags": ["campus", "education", "student"],
+    "skills": ["Python", "SQL"],
+    "effort": 60,
+    "fixture": "portfolio",
+    "evidence": [
+      {"evidence_id":"card-a#c0","card_id":"card-a","quote":"We repeat the same manual import each week.","source":"fixture-forum","independent_source_id":"origin-a","url":"https://example.com/source-a"},
+      {"evidence_id":"card-b#c0","card_id":"card-b","quote":"Some teams use a similar tool without automated import.","source":"fixture-catalog","independent_source_id":"origin-b","url":"https://example.com/source-b"}
+    ]
+  },
+  {
+    "key": "test-triage",
+    "title": "Flaky test triage digest",
+    "idea": "Give student development teams a small weekly digest of intermittent CI failures grouped by test and environment.",
+    "niche": "Developer tools",
+    "fit": "The recorded version needs Python and has an estimated build time of 36 hours.",
+    "gap": "Small projects can see individual CI failures but lack a summary across recent runs.",
+    "tags": ["developer tools", "software", "testing", "CI"],
+    "skills": ["Python"],
+    "effort": 36,
+    "fixture": "test-triage",
+    "evidence": [
+      {"evidence_id":"triage-pain#c0","card_id":"triage-pain","quote":"We check individual failed runs by hand because the CI view has no weekly summary of recurring test failures.","source":"fixture-forum","independent_source_id":"triage-a","url":"https://example.com/triage-pain"}
+    ]
+  },
+  {
+    "key": "calendar",
+    "title": "Campus calendar reminders",
+    "idea": "Sync student club calendars and send event reminders.",
+    "niche": "Education",
+    "fit": "The recorded version needs JavaScript and has an estimated build time of 28 hours.",
+    "gap": "Club members report missing events when reminders are spread across chats.",
+    "tags": ["education", "campus", "events"],
+    "skills": ["JavaScript"],
+    "effort": 28,
+    "fixture": "thin-evidence",
+    "evidence": [
+      {"evidence_id":"calendar-gap#c0","card_id":"calendar-gap","quote":"I miss events when reminders are posted in different club chats.","source":"fixture-forum","independent_source_id":"calendar-a","url":"https://example.com/calendar-gap"}
+    ],
+    "objection": {
+      "product": "Campus Schedule",
+      "audience_term": "student clubs",
+      "feature_terms": ["syncs club calendars", "sends event reminders"],
+      "evidence": {"evidence_id":"calendar-product#c0","card_id":"calendar-product","quote":"Campus Schedule serves student clubs, syncs club calendars, and sends event reminders.","source":"fixture-catalog","independent_source_id":"calendar-b","url":"https://example.com/calendar-product"}
+    }
+  }
+]

@@ -1,0 +1,710 @@
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow, dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool
+
+from contracts.challenge import CompletedChallenge
+from contracts.discovery import (
+    DiscoveredIdea,
+    DiscoverInput,
+    DiscoverResults,
+    DiscoveryRecord,
+    Proposal,
+)
+from contracts.guidance import Approval, Audience, GuidedBudget, Usage
+from contracts.validation import (
+    RecordedFixture,
+    RunEvent,
+    RunHistory,
+    RunSnapshot,
+    RunStatus,
+    RunSummary,
+    RunWhatIfContext,
+)
+from contracts.verdict import Decision, Dimension, VerdictRequest, VerdictResponse
+from services.orchestrator.discovery import ValidationCandidate
+from services.orchestrator.guidance import recorded_search
+
+MIGRATIONS = Path(__file__).with_name("migrations")
+SUMMARY = "id AS run_id, idea_id, idea_version AS version, title, status, profile_version, created_at, updated_at"
+GUIDANCE = (
+    "(SELECT jsonb_build_object('budget', budget, 'audience', audience, 'approval', approval) "
+    "FROM validation_guidance WHERE run_id = validation_runs.id) AS guidance"
+)
+RANK = {
+    Decision.GO: 0,
+    Decision.PIVOT: 1,
+    Decision.NO_GO: 2,
+    Decision.INSUFFICIENT: 3,
+    None: 4,
+}
+
+
+def identifiers(row: DictRow) -> DictRow:
+    return {**row, "run_id": row["run_id"].hex, "idea_id": f"idea-{row['idea_id'].hex}"}
+
+
+def page(rows: list[DictRow], limit: int, offset: int) -> RunHistory:
+    return RunHistory(
+        items=[RunSummary.model_validate(identifiers(row)) for row in rows[:limit]],
+        next_offset=offset + limit if len(rows) > limit else None,
+    )
+
+
+@dataclass(frozen=True)
+class Claim:
+    run_id: UUID
+    lease_id: UUID
+    attempts: int
+    request: VerdictRequest
+
+
+class GuidanceConflict(Exception):
+    """The requested decision does not match the run's current checkpoint."""
+
+
+class PostgresRuns:
+    def __init__(self, database_url: str) -> None:
+        self.pool = AsyncConnectionPool[AsyncConnection[DictRow]](
+            conninfo=database_url,
+            open=False,
+            kwargs={"row_factory": dict_row},
+            min_size=1,
+            max_size=8,
+            timeout=5,
+        )
+
+    async def migrate(self) -> None:
+        async with self.pool.connection() as connection:
+            await connection.execute("SELECT pg_advisory_xact_lock(4032003)")
+            await connection.execute(
+                "CREATE TABLE IF NOT EXISTS orchestrator_migrations (filename text PRIMARY KEY)"
+            )
+            rows = await (
+                await connection.execute("SELECT filename FROM orchestrator_migrations")
+            ).fetchall()
+            applied = {row["filename"] for row in rows}
+            for migration in sorted(MIGRATIONS.glob("*.sql")):
+                if migration.name not in applied:
+                    await connection.execute(migration.read_text(encoding="utf-8"))
+                    await connection.execute(
+                        "INSERT INTO orchestrator_migrations (filename) VALUES (%s)",
+                        (migration.name,),
+                    )
+
+    async def ready(self) -> None:
+        async with self.pool.connection() as connection:
+            await connection.execute("SELECT 1 FROM validation_runs LIMIT 1")
+
+    async def enqueue(
+        self,
+        title: str,
+        idea: str,
+        request: VerdictRequest,
+        fixture: RecordedFixture,
+        *,
+        budget: GuidedBudget | None = None,
+    ) -> None:
+        async with self.pool.connection() as connection:
+            if budget is None:
+                await self.insert_run(connection, title, idea, request, fixture)
+                return
+            await self.insert_run(
+                connection,
+                title,
+                idea,
+                request,
+                fixture,
+                status=RunStatus.WAITING_CLARIFICATION,
+                message="Clarify the first users before checking for more recorded evidence.",
+            )
+            await connection.execute(
+                "INSERT INTO validation_guidance (run_id, budget) VALUES (%s, %s)",
+                (UUID(request.run_id), Jsonb(budget.model_dump(mode="json"))),
+            )
+
+    @staticmethod
+    async def lock_guidance(
+        connection: AsyncConnection[DictRow],
+        run_id: UUID,
+        owner: UUID,
+    ) -> DictRow | None:
+        row = await (
+            await connection.execute(
+                "SELECT status, request FROM validation_runs WHERE id = %s AND owner_id = %s FOR UPDATE",
+                (run_id, owner),
+            )
+        ).fetchone()
+        if row is None:
+            return None
+        guidance = await (
+            await connection.execute(
+                "SELECT budget, audience, approval FROM validation_guidance WHERE run_id = %s",
+                (run_id,),
+            )
+        ).fetchone()
+        if guidance is None:
+            raise GuidanceConflict(
+                "This run has no clarification or approval checkpoint."
+            )
+        return {**row, **guidance}
+
+    async def answer(self, run_id: UUID, owner: UUID, audience: Audience) -> bool:
+        async with self.pool.connection() as connection:
+            row = await self.lock_guidance(connection, run_id, owner)
+            if row is None:
+                return False
+            if row["audience"] == audience:
+                return True
+            if row["status"] != RunStatus.WAITING_CLARIFICATION:
+                raise GuidanceConflict("The clarification was already answered.")
+            await connection.execute(
+                "UPDATE validation_guidance SET audience = %s WHERE run_id = %s",
+                (audience, run_id),
+            )
+            if audience == "student-clubs":
+                await self.advance_guidance(
+                    connection,
+                    run_id,
+                    RunStatus.WAITING_APPROVAL,
+                    "Student clubs selected. The recorded deep search exceeds the run budget.",
+                )
+            else:
+                await self.advance_guidance(
+                    connection,
+                    run_id,
+                    RunStatus.QUEUED,
+                    "No recorded deep search covers this audience. Continuing with the original evidence.",
+                    fixture="thin-evidence",
+                )
+        return True
+
+    async def approve(
+        self,
+        run_id: UUID,
+        owner: UUID,
+        decision: Approval,
+        recorded: VerdictRequest,
+    ) -> bool:
+        async with self.pool.connection() as connection:
+            row = await self.lock_guidance(connection, run_id, owner)
+            if row is None:
+                return False
+            if row["approval"] == decision:
+                return True
+            if row["status"] != RunStatus.WAITING_APPROVAL:
+                raise GuidanceConflict("This run is not waiting for a budget decision.")
+            await connection.execute(
+                "UPDATE validation_guidance SET approval = %s WHERE run_id = %s",
+                (decision, run_id),
+            )
+            if decision == "decline":
+                await self.advance_guidance(
+                    connection,
+                    run_id,
+                    RunStatus.QUEUED,
+                    "Deep search declined. Continuing with the original evidence.",
+                    fixture="thin-evidence",
+                )
+                return True
+
+            budget = GuidedBudget.model_validate(row["budget"])
+            revised = recorded_search(
+                VerdictRequest.model_validate(row["request"]), recorded
+            )
+            await self.advance_guidance(
+                connection,
+                run_id,
+                RunStatus.QUEUED,
+                "Approval received. Loaded additional recorded evidence for student clubs.",
+                fixture="portfolio",
+                request=revised,
+                usage=budget.search,
+            )
+        return True
+
+    async def advance_guidance(
+        self,
+        connection: AsyncConnection[DictRow],
+        run_id: UUID,
+        status: RunStatus,
+        message: str,
+        *,
+        fixture: RecordedFixture | None = None,
+        request: VerdictRequest | None = None,
+        usage: Usage | None = None,
+    ) -> None:
+        row = await (
+            await connection.execute(
+                "UPDATE validation_runs SET status = %s, request = COALESCE(%s, request), "
+                "fixture = COALESCE(%s, fixture), event_count = event_count + 1, updated_at = now() "
+                "WHERE id = %s RETURNING event_count",
+                (
+                    status.value,
+                    Jsonb(request.model_dump(mode="json")) if request else None,
+                    fixture,
+                    run_id,
+                ),
+            )
+        ).fetchone()
+        assert row is not None
+        await self.add_event(
+            connection,
+            run_id,
+            row["event_count"],
+            status,
+            "evidence_scout" if usage else "orchestrator",
+            message,
+            tool="recorded evidence search" if usage else None,
+            recorded_usage=usage,
+        )
+
+    async def save_discovery(
+        self,
+        run_id: UUID,
+        draft: DiscoverInput,
+        record: DiscoveryRecord,
+        candidates: list[ValidationCandidate],
+    ) -> None:
+        async with self.pool.connection() as connection:
+            await connection.execute(
+                "INSERT INTO discovery_runs (id, owner_id, niche, profile_version, record) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (
+                    run_id,
+                    UUID(draft.profile.user_id),
+                    draft.niche,
+                    draft.profile.version,
+                    Jsonb(record.model_dump(mode="json")),
+                ),
+            )
+            for position, candidate in enumerate(candidates):
+                proposal = candidate.proposal
+                await self.insert_run(
+                    connection,
+                    proposal.title,
+                    proposal.idea,
+                    candidate.request,
+                    proposal.fixture,
+                    message="Recorded proposal passed debate and is queued for Validate.",
+                )
+                await connection.execute(
+                    "INSERT INTO discovery_ideas (discovery_id, validation_id, candidate, position) "
+                    "VALUES (%s, %s, %s, %s)",
+                    (
+                        run_id,
+                        UUID(candidate.request.run_id),
+                        Jsonb(proposal.model_dump(mode="json")),
+                        position,
+                    ),
+                )
+
+    async def discovery(self, run_id: UUID, owner: UUID) -> DiscoverResults | None:
+        async with self.pool.connection() as connection:
+            root = await (
+                await connection.execute(
+                    "SELECT niche, profile_version, record, created_at FROM discovery_runs "
+                    "WHERE id = %s AND owner_id = %s",
+                    (run_id, owner),
+                )
+            ).fetchone()
+            if root is None:
+                return None
+            rows = await (
+                await connection.execute(
+                    "SELECT v.id, v.idea_id, v.status, v.result, v.error, i.candidate FROM discovery_ideas i "
+                    "JOIN validation_runs v ON v.id = i.validation_id "
+                    "WHERE i.discovery_id = %s AND v.owner_id = %s ORDER BY i.position",
+                    (run_id, owner),
+                )
+            ).fetchall()
+        ideas = []
+        for row in rows:
+            proposal = Proposal.model_validate(row["candidate"])
+            verdict = (
+                VerdictResponse.model_validate(row["result"]) if row["result"] else None
+            )
+            ideas.append(
+                DiscoveredIdea(
+                    run_id=row["id"].hex,
+                    idea_id=f"idea-{row['idea_id'].hex}",
+                    title=proposal.title,
+                    niche=proposal.niche,
+                    fit=proposal.fit,
+                    gap=proposal.gap,
+                    evidence=proposal.evidence,
+                    status=RunStatus(row["status"]),
+                    decision=verdict.verdict if verdict else None,
+                    score=verdict.score if verdict else None,
+                    reason=verdict.reason if verdict else row["error"],
+                )
+            )
+        status = RunStatus.COMPLETED
+        if any(idea.status in (RunStatus.QUEUED, RunStatus.RUNNING) for idea in ideas):
+            status = RunStatus.RUNNING
+        elif ideas and all(idea.status == RunStatus.FAILED for idea in ideas):
+            status = RunStatus.FAILED
+        ideas.sort(
+            key=lambda idea: (
+                RANK[idea.decision],
+                -(idea.score if idea.score is not None else -1),
+            )
+        )
+        return DiscoverResults(
+            **root["record"],
+            run_id=run_id.hex,
+            niche=root["niche"],
+            status=status,
+            profile_version=root["profile_version"],
+            started_at=root["created_at"],
+            ideas=ideas,
+        )
+
+    async def enqueue_revision(
+        self, title: str, idea: str, request: VerdictRequest, fixture: RecordedFixture
+    ) -> bool:
+        owner = UUID(request.profile.user_id)
+        idea_id = UUID(request.idea_id.removeprefix("idea-"))
+        async with self.pool.connection() as connection:
+            if (
+                await self.locked_version(connection, idea_id, owner)
+                != request.version - 1
+            ):
+                return False
+            await self.insert_run(connection, title, idea, request, fixture)
+        return True
+
+    @staticmethod
+    async def locked_version(
+        connection: AsyncConnection[DictRow], idea_id: UUID, owner: UUID
+    ) -> int | None:
+        root = await (
+            await connection.execute(
+                "SELECT id FROM validation_runs WHERE idea_id = %s AND owner_id = %s "
+                "AND idea_version = 1 FOR UPDATE",
+                (idea_id, owner),
+            )
+        ).fetchone()
+        if root is None:
+            return None
+        latest = await (
+            await connection.execute(
+                "SELECT MAX(idea_version) AS version FROM validation_runs WHERE idea_id = %s AND owner_id = %s",
+                (idea_id, owner),
+            )
+        ).fetchone()
+        return latest["version"] if latest is not None else None
+
+    async def challenge(
+        self, idea_id: UUID, owner: UUID, version: int, dimension: Dimension
+    ) -> CompletedChallenge | None:
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    "SELECT c.review FROM validation_claim_challenges c JOIN validation_runs r ON r.id = c.run_id "
+                    "WHERE r.idea_id = %s AND r.owner_id = %s AND r.idea_version = %s AND c.dimension = %s",
+                    (idea_id, owner, version, dimension.value),
+                )
+            ).fetchone()
+        return CompletedChallenge.model_validate(row["review"]) if row else None
+
+    async def challenges(self, run_id: UUID, owner: UUID) -> list[CompletedChallenge]:
+        async with self.pool.connection() as connection:
+            rows = await (
+                await connection.execute(
+                    "SELECT c.review FROM validation_claim_challenges c JOIN validation_runs r ON r.id = c.run_id "
+                    "WHERE c.run_id = %s AND r.owner_id = %s ORDER BY c.reviewed_at, c.dimension",
+                    (run_id, owner),
+                )
+            ).fetchall()
+        return [CompletedChallenge.model_validate(row["review"]) for row in rows]
+
+    async def record_challenge(
+        self,
+        base: RunWhatIfContext,
+        challenge: CompletedChallenge,
+        revision: VerdictRequest | None,
+    ) -> CompletedChallenge | None:
+        owner = UUID(base.request.profile.user_id)
+        idea_id = UUID(base.idea_id.removeprefix("idea-"))
+        run_id = UUID(base.run_id)
+        dimension = challenge.review.dimension.value
+        async with self.pool.connection() as connection:
+            latest = await self.locked_version(connection, idea_id, owner)
+            if latest is None:
+                return None
+            row = await (
+                await connection.execute(
+                    "SELECT review FROM validation_claim_challenges WHERE run_id = %s AND dimension = %s",
+                    (run_id, dimension),
+                )
+            ).fetchone()
+            if row is not None:
+                return CompletedChallenge.model_validate(row["review"])
+            if latest != base.version:
+                return None
+            if revision is not None:
+                await self.insert_run(
+                    connection,
+                    base.title,
+                    base.idea,
+                    revision,
+                    base.fixture,
+                    message="Critic removed an unsupported claim. A new verdict is queued.",
+                    agent="critic",
+                )
+            await connection.execute(
+                "INSERT INTO validation_claim_challenges (run_id, dimension, review) VALUES (%s, %s, %s)",
+                (run_id, dimension, Jsonb(challenge.model_dump(mode="json"))),
+            )
+        return challenge
+
+    async def insert_run(
+        self,
+        connection: AsyncConnection[DictRow],
+        title: str,
+        idea: str,
+        request: VerdictRequest,
+        fixture: RecordedFixture,
+        *,
+        message: str | None = None,
+        agent: str = "orchestrator",
+        status: RunStatus = RunStatus.QUEUED,
+    ) -> None:
+        run_id = UUID(request.run_id)
+        await connection.execute(
+            "INSERT INTO validation_runs "
+            "(id, owner_id, title, idea, profile_version, request, idea_id, idea_version, fixture, status) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                run_id,
+                UUID(request.profile.user_id),
+                title,
+                idea,
+                request.profile.version,
+                Jsonb(request.model_dump(mode="json")),
+                UUID(request.idea_id.removeprefix("idea-")),
+                request.version,
+                fixture,
+                status.value,
+            ),
+        )
+        await self.add_event(
+            connection,
+            run_id,
+            1,
+            status,
+            agent,
+            message
+            or (
+                "Validate request accepted."
+                if request.version == 1
+                else "Idea revision queued for validation."
+            ),
+            tool="POST /check" if agent == "critic" else None,
+        )
+
+    async def claim(self) -> Claim | None:
+        lease_id = uuid4()
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    "WITH next AS (SELECT id FROM validation_runs "
+                    "WHERE status = 'queued' OR (status = 'running' AND lease_until <= now()) "
+                    "ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
+                    "UPDATE validation_runs r SET status = 'running', lease_id = %s, "
+                    "lease_until = now() + interval '30 seconds', attempts = r.attempts + 1, "
+                    "event_count = r.event_count + 1, updated_at = now() FROM next WHERE r.id = next.id "
+                    "RETURNING r.id, r.request, r.attempts, r.event_count",
+                    (lease_id,),
+                )
+            ).fetchone()
+            if row is None:
+                return None
+            await self.add_event(
+                connection,
+                row["id"],
+                row["event_count"],
+                RunStatus.RUNNING,
+                "orchestrator",
+                "Recovered an interrupted validation."
+                if row["attempts"] > 1
+                else "Loaded recorded evidence and scores.",
+            )
+        return Claim(
+            row["id"],
+            lease_id,
+            row["attempts"],
+            VerdictRequest.model_validate(row["request"]),
+        )
+
+    async def snapshot(self, run_id: UUID, owner_id: UUID) -> RunSnapshot | None:
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    f"SELECT {SUMMARY}, idea, result, error, {GUIDANCE} "
+                    "FROM validation_runs WHERE id = %s AND owner_id = %s",
+                    (run_id, owner_id),
+                )
+            ).fetchone()
+        return RunSnapshot.model_validate(identifiers(row)) if row else None
+
+    async def history(self, owner_id: UUID, limit: int, offset: int) -> RunHistory:
+        async with self.pool.connection() as connection:
+            rows = await (
+                await connection.execute(
+                    f"SELECT {SUMMARY} FROM validation_runs WHERE owner_id = %s "
+                    "ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
+                    (owner_id, limit + 1, offset),
+                )
+            ).fetchall()
+        return page(rows, limit, offset)
+
+    async def ideas(self, owner_id: UUID, limit: int, offset: int) -> RunHistory:
+        async with self.pool.connection() as connection:
+            rows = await (
+                await connection.execute(
+                    f"SELECT * FROM (SELECT DISTINCT ON (idea_id) {SUMMARY} FROM validation_runs "
+                    "WHERE owner_id = %s ORDER BY idea_id, idea_version DESC) latest "
+                    "ORDER BY created_at DESC, run_id DESC LIMIT %s OFFSET %s",
+                    (owner_id, limit + 1, offset),
+                )
+            ).fetchall()
+        return page(rows, limit, offset)
+
+    async def versions(
+        self, idea_id: UUID, owner_id: UUID, limit: int, offset: int
+    ) -> RunHistory:
+        async with self.pool.connection() as connection:
+            rows = await (
+                await connection.execute(
+                    f"SELECT {SUMMARY} FROM validation_runs WHERE idea_id = %s AND owner_id = %s "
+                    "ORDER BY idea_version DESC LIMIT %s OFFSET %s",
+                    (idea_id, owner_id, limit + 1, offset),
+                )
+            ).fetchall()
+        return page(rows, limit, offset)
+
+    async def latest(self, idea_id: UUID, owner_id: UUID) -> RunWhatIfContext | None:
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    f"SELECT {SUMMARY}, idea, result, error, fixture, request FROM validation_runs "
+                    "WHERE idea_id = %s AND owner_id = %s ORDER BY idea_version DESC LIMIT 1",
+                    (idea_id, owner_id),
+                )
+            ).fetchone()
+        return RunWhatIfContext.model_validate(identifiers(row)) if row else None
+
+    async def events(
+        self, run_id: UUID, cursor: int
+    ) -> tuple[RunStatus, list[RunEvent]] | None:
+        async with self.pool.connection() as connection:
+            state = await (
+                await connection.execute(
+                    "SELECT status FROM validation_runs WHERE id = %s", (run_id,)
+                )
+            ).fetchone()
+            if state is None:
+                return None
+            rows = await (
+                await connection.execute(
+                    "SELECT event FROM validation_run_events WHERE run_id = %s AND sequence > %s ORDER BY sequence",
+                    (run_id, cursor),
+                )
+            ).fetchall()
+        return RunStatus(state["status"]), [
+            RunEvent.model_validate(row["event"]) for row in rows
+        ]
+
+    async def record_tool_call(self, claim: Claim) -> bool:
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    "UPDATE validation_runs SET event_count = event_count + 1, updated_at = now() "
+                    "WHERE id = %s AND lease_id = %s AND lease_until > now() RETURNING event_count",
+                    (claim.run_id, claim.lease_id),
+                )
+            ).fetchone()
+            if row is None:
+                return False
+            await self.add_event(
+                connection,
+                claim.run_id,
+                row["event_count"],
+                RunStatus.RUNNING,
+                "verdict",
+                "Evaluating the recorded scores.",
+                tool="POST /verdict",
+            )
+        return True
+
+    async def finish(
+        self,
+        claim: Claim,
+        message: str,
+        result: VerdictResponse | None = None,
+        *,
+        duration_ms: float | None = None,
+    ) -> None:
+        status = RunStatus.COMPLETED if result else RunStatus.FAILED
+        async with self.pool.connection() as connection:
+            row = await (
+                await connection.execute(
+                    "UPDATE validation_runs SET status = %s, result = %s, error = %s, "
+                    "lease_id = NULL, lease_until = NULL, event_count = event_count + 1, updated_at = now() "
+                    "WHERE id = %s AND lease_id = %s AND lease_until > now() RETURNING event_count",
+                    (
+                        status.value,
+                        Jsonb(result.model_dump(mode="json")) if result else None,
+                        None if result else message,
+                        claim.run_id,
+                        claim.lease_id,
+                    ),
+                )
+            ).fetchone()
+            if row is not None:
+                await self.add_event(
+                    connection,
+                    claim.run_id,
+                    row["event_count"],
+                    status,
+                    "verdict"
+                    if duration_ms is not None or result is None
+                    else "orchestrator",
+                    message,
+                    tool="POST /verdict" if duration_ms is not None else None,
+                    duration_ms=duration_ms,
+                )
+
+    @staticmethod
+    async def add_event(
+        connection: AsyncConnection[DictRow],
+        run_id: UUID,
+        sequence: int,
+        status: RunStatus,
+        agent: str,
+        message: str,
+        *,
+        tool: str | None = None,
+        recorded_usage: Usage | None = None,
+        duration_ms: float | None = None,
+    ) -> None:
+        event = RunEvent(
+            sequence=sequence,
+            run_id=run_id.hex,
+            status=status,
+            agent=agent,
+            message=message,
+            tool=tool,
+            recorded_usage=recorded_usage,
+            duration_ms=duration_ms,
+        )
+        await connection.execute(
+            "INSERT INTO validation_run_events (run_id, sequence, event) VALUES (%s, %s, %s)",
+            (run_id, sequence, Jsonb(event.model_dump(mode="json"))),
+        )

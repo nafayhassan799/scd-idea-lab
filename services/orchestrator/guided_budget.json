@@ -1,0 +1,5 @@
+{
+  "version": "guided-budget@1",
+  "limit": {"pages": 2, "tokens": 500, "steps": 3, "cost_cents": 2},
+  "search": {"pages": 3, "tokens": 720, "steps": 1, "cost_cents": 4}
+}

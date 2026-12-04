@@ -1,0 +1,144 @@
+services:
+  ui:
+    build:
+      context: .
+      dockerfile: services/ui/Dockerfile
+    environment:
+      GATEWAY_URL: http://gateway:8000
+    ports:
+      - "127.0.0.1:8004:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    environment:
+      ORCHESTRATOR_API_URL: http://orchestrator:8000
+      PROFILES_API_URL: http://profiles:8000
+      AGENTOPS_API_URL: http://agentops:8000
+    ports:
+      - "127.0.0.1:8002:8000"
+    depends_on:
+      orchestrator:
+        condition: service_healthy
+      profiles:
+        condition: service_healthy
+      agentops:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: scd
+      POSTGRES_USER: scd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}
+    volumes:
+      - profiles-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "scd", "-d", "scd"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  profiles:
+    build:
+      context: .
+      dockerfile: services/profiles/Dockerfile
+    environment:
+      PGHOST: postgres
+      PGDATABASE: scd
+      PGUSER: scd
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  orchestrator:
+    build:
+      context: .
+      dockerfile: services/orchestrator/Dockerfile
+    environment:
+      VERDICT_API_URL: http://verdict:8000
+      CRITIC_API_URL: http://critic:8000
+      IDEATION_API_URL: http://ideation:8000
+      VALIDATION_FIXTURE_MODE: "1"
+      PGHOST: postgres
+      PGDATABASE: scd
+      PGUSER: scd
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}
+    depends_on:
+      profiles:
+        condition: service_healthy
+      verdict:
+        condition: service_healthy
+      critic:
+        condition: service_healthy
+      ideation:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  verdict:
+    build:
+      context: .
+      dockerfile: services/verdict/Dockerfile
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  critic:
+    build:
+      context: .
+      dockerfile: services/critic/Dockerfile
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  ideation:
+    build:
+      context: .
+      dockerfile: services/ideation/Dockerfile
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  agentops:
+    build:
+      context: .
+      dockerfile: services/agentops/Dockerfile
+    environment:
+      PGHOST: postgres
+      PGDATABASE: scd
+      PGUSER: scd
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}
+      VERDICT_API_URL: http://verdict:8000
+    depends_on:
+      orchestrator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  profiles-data:

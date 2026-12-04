@@ -1,0 +1,250 @@
+import asyncio
+import json
+import sys
+from os import getenv
+from pathlib import Path
+from unittest import IsolatedAsyncioTestCase, skipUnless
+from uuid import UUID, uuid4
+
+import httpx2
+from psycopg import AsyncConnection, sql
+from psycopg.conninfo import make_conninfo
+from psycopg.types.json import Jsonb
+
+from contracts.validation import RunStatus
+from contracts.verdict import VerdictRequest
+from services.agentops.main import create_app as agentops_app
+from services.orchestrator.main import create_app
+from services.orchestrator.repository import MIGRATIONS, PostgresRuns
+from services.profiles.repository import PostgresAccounts
+from services.verdict.engine import evaluate
+from services.verdict.rules import load_rules
+
+DATABASE = getenv("SCD_TEST_DATABASE_URL")
+FIXTURE = (
+    Path(__file__).resolve().parents[1] / "contracts" / "fixtures" / "portfolio.json"
+)
+
+
+@skipUnless(DATABASE, "Requires an isolated Postgres test instance")
+class ValidationWorkflowTests(IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        if sys.platform == "win32":
+            policy = asyncio.get_event_loop_policy()
+            asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+            cls.addClassCleanup(asyncio.set_event_loop_policy, policy)
+
+    async def asyncSetUp(self):
+        schema_name = f"test_{uuid4().hex}"
+        schema = sql.Identifier(schema_name)
+        admin = await AsyncConnection.connect(DATABASE or "", autocommit=True)
+        self.addAsyncCleanup(admin.close)
+        await admin.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        self.addAsyncCleanup(
+            admin.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema)
+        )
+        self.database_url = make_conninfo(
+            DATABASE or "", options=f"-csearch_path={schema_name}"
+        )
+
+        accounts = PostgresAccounts(self.database_url)
+        self.owner = uuid4()
+        async with accounts.pool:
+            await accounts.migrate()
+            async with accounts.pool.connection() as connection:
+                await connection.execute(
+                    "INSERT INTO users (id, email, password_hash) VALUES (%s, %s, %s)",
+                    (self.owner, "test@example.com", "unused"),
+                )
+
+        fixture = VerdictRequest.model_validate_json(
+            FIXTURE.read_text(encoding="utf-8")
+        )
+        run_id = uuid4().hex
+        self.request = fixture.model_copy(
+            update={
+                "profile": fixture.profile.model_copy(
+                    update={"user_id": str(self.owner)}
+                ),
+                "run_id": run_id,
+                "idea_id": f"idea-{run_id}",
+            }
+        )
+        self.headers = {"X-Run-Owner": str(self.owner)}
+        self.body = {
+            "title": "Campus import helper",
+            "idea": "Reduce repeated manual uploads.",
+            "fixture": "portfolio",
+            "profile": self.request.profile.model_dump(mode="json"),
+        }
+
+    async def test_bad_engine_response_completes_run_as_failed(self):
+        verdict = httpx2.MockTransport(
+            lambda _: httpx2.Response(200, json={"run_id": "wrong"})
+        )
+        app = create_app("http://verdict", True, verdict, self.database_url)
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                base_url="http://orchestrator",
+                transport=httpx2.ASGITransport(app=app),
+                headers=self.headers,
+            ) as client,
+        ):
+            start = await client.post("/validate", json=self.body)
+            self.assertEqual(start.status_code, 202, start.text)
+            path = f"/runs/{start.json()['run_id']}"
+            stream = await asyncio.wait_for(client.get(path + "/events"), timeout=8)
+            self.assertIn('"status":"failed"', stream.text)
+            run = (await client.get(path)).json()
+            self.assertEqual(run["status"], "failed")
+            self.assertIsNone(run["result"])
+            self.assertTrue(run["error"])
+
+    async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
+        repository = PostgresRuns(self.database_url)
+        original = evaluate(self.request, load_rules())
+        async with repository.pool:
+            await repository.migrate()
+            await repository.enqueue(
+                "Campus import helper",
+                "Reduce manual uploads.",
+                self.request,
+                "portfolio",
+            )
+            claimed = await repository.claim()
+            self.assertIsNotNone(claimed)
+            await repository.finish(claimed, "Verdict ready.", original)
+
+        def engine(request: httpx2.Request) -> httpx2.Response:
+            self.assertEqual(
+                json.loads(request.content), self.request.model_dump(mode="json")
+            )
+            body = original.model_copy(
+                update={"rules_version": "updated-example@2"}
+            ).model_dump(mode="json")
+            return httpx2.Response(200, json=body)
+
+        app = agentops_app(
+            self.database_url, "http://verdict", httpx2.MockTransport(engine)
+        )
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                base_url="http://agentops",
+                transport=httpx2.ASGITransport(app=app),
+                headers=self.headers,
+            ) as client,
+        ):
+            route = f"/runs/{self.request.run_id}"
+            response = await client.post(route + "/replay")
+            self.assertEqual(response.status_code, 200, response.text)
+            comparison = response.json()
+            self.assertFalse(comparison["matches"])
+            self.assertEqual(comparison["changed_fields"], ["rules_version"])
+            self.assertEqual(
+                comparison["original"]["rules_version"], original.rules_version
+            )
+            self.assertEqual(
+                comparison["replayed"]["rules_version"], "updated-example@2"
+            )
+            self.assertEqual(
+                (await client.get(route + "/trace")).json()["verdict"],
+                comparison["original"],
+            )
+
+    async def test_fixture_mode_requires_explicit_enable(self):
+        app = create_app(fixture_mode=False, database_url=self.database_url)
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                base_url="http://orchestrator",
+                transport=httpx2.ASGITransport(app=app),
+                headers=self.headers,
+            ) as client,
+        ):
+            self.assertEqual((await client.get("/ready")).status_code, 503)
+            self.assertEqual(
+                (await client.post("/validate", json=self.body)).status_code, 503
+            )
+
+    async def test_migration_preserves_runs_created_before_versions(self):
+        prior_verdict = evaluate(self.request, load_rules())
+        pool = PostgresRuns(self.database_url)
+        async with pool.pool:
+            async with pool.pool.connection() as connection:
+                await connection.execute(
+                    "CREATE TABLE orchestrator_migrations (filename text PRIMARY KEY)"
+                )
+                initial = "001_validation_runs.sql"
+                await connection.execute(
+                    (MIGRATIONS / initial).read_text(encoding="utf-8")
+                )
+                await connection.execute(
+                    "INSERT INTO orchestrator_migrations (filename) VALUES (%s)",
+                    (initial,),
+                )
+                await connection.execute(
+                    "INSERT INTO validation_runs "
+                    "(id, owner_id, title, idea, profile_version, request, status, result) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, 'completed', %s)",
+                    (
+                        self.request.run_id,
+                        self.owner,
+                        "Earlier idea",
+                        "Original text",
+                        self.request.profile.version,
+                        Jsonb(self.request.model_dump(mode="json")),
+                        Jsonb(prior_verdict.model_dump(mode="json")),
+                    ),
+                )
+            await pool.migrate()
+            migrated = await pool.latest(UUID(self.request.run_id), self.owner)
+            self.assertIsNotNone(migrated)
+            self.assertEqual(
+                (migrated.idea_id, migrated.version), (self.request.idea_id, 1)
+            )
+            self.assertEqual(migrated.result, prior_verdict)
+            self.assertEqual(migrated.fixture, "portfolio")
+
+    async def test_expired_lease_is_recovered_and_old_worker_cannot_overwrite_result(
+        self,
+    ):
+        first = PostgresRuns(self.database_url)
+        second = PostgresRuns(self.database_url)
+        async with first.pool, second.pool:
+            await first.migrate()
+            await first.enqueue(
+                "Campus import helper",
+                "Reduce manual uploads.",
+                self.request,
+                "portfolio",
+            )
+            claimed = await first.claim()
+            self.assertIsNotNone(claimed)
+            self.assertIsNone(await second.claim())
+            async with first.pool.connection() as connection:
+                await connection.execute(
+                    "UPDATE validation_runs SET lease_until = now() - interval '1 second' WHERE id = %s",
+                    (claimed.run_id,),
+                )
+            retried = await second.claim()
+            self.assertIsNotNone(retried)
+            self.assertEqual(retried.attempts, 2)
+            self.assertFalse(await first.record_tool_call(claimed))
+            await first.finish(claimed, "Old worker result should be ignored.")
+            self.assertTrue(await second.record_tool_call(retried))
+            verdict = evaluate(retried.request, load_rules())
+            await second.finish(retried, "Verdict ready.", verdict)
+            await first.finish(claimed, "Still stale.")
+
+        reopened = PostgresRuns(self.database_url)
+        async with reopened.pool:
+            run = await reopened.snapshot(retried.run_id, self.owner)
+            self.assertEqual(run.result, verdict)
+            state, events = await reopened.events(retried.run_id, 2)
+            self.assertEqual(state, RunStatus.COMPLETED)
+            self.assertEqual([event.sequence for event in events], [3, 4, 5])
+            self.assertIn("Recovered", events[0].message)
+            self.assertEqual(events[-1].status, RunStatus.COMPLETED)
