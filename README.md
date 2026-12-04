@@ -169,7 +169,13 @@ The gateway uses Redis for shared 60-second counters. Registration allows 30 req
 
 Compose starts Redis on its internal network. For native development, run Redis separately and set `REDIS_URL`. Behind a reverse proxy, Uvicorn uses forwarded client addresses only from configured trusted peers. Set `FORWARDED_ALLOW_IPS` to your deployment's proxy addresses or networks. The UI proxy overwrites the forwarded client address with its connection peer. Without a trusted proxy setting, browser requests share the proxy's login and registration quotas.
 
+## Verdict cache
+
+Compose enables the Verdict Engine's Redis cache with a five-minute TTL. An exact repeat for the same student can reuse the calculation while keeping its own run and idea IDs. Cache keys include the idea text and title fingerprint, idea version, saved profile, scores and rubric versions, evidence and gate inputs, engine version, and complete rules. Earlier runs without an idea fingerprint are scoped to their saved idea ID.
+
+Validate shows the cache result in Run activity. AgenticOps displays cache hits and misses. Replay always computes a fresh result using the saved inputs. When Redis is unavailable, the engine evaluates the verdict directly. For native development, set `VERDICT_CACHE_REDIS_URL` to enable the cache.
+
 ## Handoff and remaining integration
 
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
-- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes verdict caching, live Discover and claim review, live scoring and actual tool-budget enforcement, protected GitHub checks, and cluster deployment.
+- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes live Discover and claim review, live scoring and actual tool-budget enforcement, protected GitHub checks, and cluster deployment.

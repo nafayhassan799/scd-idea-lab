@@ -34,6 +34,14 @@ class RunStatus(StrEnum):
     FAILED = "failed"
 
 
+class VerdictCacheStatus(StrEnum):
+    HIT = "hit"
+    MISS = "miss"
+    BYPASS = "bypass"
+    DISABLED = "disabled"
+    UNAVAILABLE = "unavailable"
+
+
 class ValidationDraft(Contract):
     title: Annotated[str, Field(min_length=1, max_length=160)]
     idea: Annotated[str, Field(min_length=1, max_length=4000)]
@@ -119,3 +127,4 @@ class RunEvent(Contract):
     spend_usd: Literal[0] = 0
     recorded_usage: Usage | None = None
     duration_ms: Annotated[float, Field(ge=0)] | None = None
+    verdict_cache: VerdictCacheStatus | None = None

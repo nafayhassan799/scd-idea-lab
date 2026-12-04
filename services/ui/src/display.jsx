@@ -67,6 +67,7 @@ export function Activity({ runId, snapshot, events, pending, error, retry, openT
         <span className={`step-marker ${event.status}`} aria-hidden="true" />
         <div><strong>{agentLabels[event.agent] || event.agent}</strong><p>{event.message}</p>
           {event.tool && <code>{event.tool}</code>}
+          {event.verdict_cache && <p>Verdict cache {event.verdict_cache}</p>}
         </div>
       </li>)}
     </ol>

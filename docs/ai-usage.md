@@ -13,3 +13,4 @@
 | 2026-12-02 | Codex | Added durable clarification and budget approval checkpoints, a guided recorded scenario, usage events, and API and browser tests for approval and decline. | Student review and any edits are pending. |
 | 2026-12-02 | Codex | Added the AgenticOps service, measured call timings, owner-scoped metrics and traces, saved-input verdict replay, and dashboard tests. | Student review and any edits are pending. |
 | 2026-12-04 | Codex | Added shared Redis gateway rate limits, Compose wiring, and tests for account isolation, retries, and Redis outages. | Student review and any edits are pending. |
+| 2026-12-05 | Codex | Added Redis verdict caching, cache reporting in run traces and AgenticOps, and tests for invalidation, fallback, and replay bypass. | Student review and any edits are pending. |

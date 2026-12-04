@@ -1,7 +1,8 @@
 FROM python:3.12.10-slim AS build
 WORKDIR /build
 COPY services/verdict/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+COPY requirements-redis.txt ./
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt -r requirements-redis.txt
 
 FROM python:3.12.10-slim
 WORKDIR /app

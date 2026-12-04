@@ -119,8 +119,9 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
 
         def engine(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
-                json.loads(request.content), self.request.model_dump(mode="json")
+                json.loads(request.content), claimed.request.model_dump(mode="json")
             )
+            self.assertEqual(request.url.params["recompute"], "true")
             body = original.model_copy(
                 update={"rules_version": "updated-example@2"}
             ).model_dump(mode="json")

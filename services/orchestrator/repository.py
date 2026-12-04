@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from hashlib import sha256
+from json import dumps
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -24,6 +26,7 @@ from contracts.validation import (
     RunStatus,
     RunSummary,
     RunWhatIfContext,
+    VerdictCacheStatus,
 )
 from contracts.verdict import Decision, Dimension, VerdictRequest, VerdictResponse
 from services.orchestrator.discovery import ValidationCandidate
@@ -476,6 +479,13 @@ class PostgresRuns:
         status: RunStatus = RunStatus.QUEUED,
     ) -> None:
         run_id = UUID(request.run_id)
+        request = request.model_copy(
+            update={
+                "idea_fingerprint": sha256(
+                    dumps([title, idea], ensure_ascii=False).encode()
+                ).hexdigest()
+            }
+        )
         await connection.execute(
             "INSERT INTO validation_runs "
             "(id, owner_id, title, idea, profile_version, request, idea_id, idea_version, fixture, status) "
@@ -650,6 +660,7 @@ class PostgresRuns:
         result: VerdictResponse | None = None,
         *,
         duration_ms: float | None = None,
+        verdict_cache: VerdictCacheStatus | None = None,
     ) -> None:
         status = RunStatus.COMPLETED if result else RunStatus.FAILED
         async with self.pool.connection() as connection:
@@ -679,6 +690,7 @@ class PostgresRuns:
                     message,
                     tool="POST /verdict" if duration_ms is not None else None,
                     duration_ms=duration_ms,
+                    verdict_cache=verdict_cache,
                 )
 
     @staticmethod
@@ -693,6 +705,7 @@ class PostgresRuns:
         tool: str | None = None,
         recorded_usage: Usage | None = None,
         duration_ms: float | None = None,
+        verdict_cache: VerdictCacheStatus | None = None,
     ) -> None:
         event = RunEvent(
             sequence=sequence,
@@ -703,6 +716,7 @@ class PostgresRuns:
             tool=tool,
             recorded_usage=recorded_usage,
             duration_ms=duration_ms,
+            verdict_cache=verdict_cache,
         )
         await connection.execute(
             "INSERT INTO validation_run_events (run_id, sequence, event) VALUES (%s, %s, %s)",

@@ -88,7 +88,9 @@ def create_app(
         try:
             async with asyncio.timeout(8):
                 response = await client.post(
-                    "/verdict", json=request.model_dump(mode="json")
+                    "/verdict",
+                    params={"recompute": "true"},
+                    json=request.model_dump(mode="json"),
                 )
             response.raise_for_status()
             replayed = VerdictResponse.model_validate_json(response.content)
