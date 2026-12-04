@@ -611,6 +611,25 @@ class AccountsIntegrationTests(TestCase):
                 [item["run_id"] for item in metrics["recent_runs"]], [paused_id]
             )
 
+    def test_gateway_work_limit_is_per_account_across_sessions(self):
+        with httpx2.Client(base_url=GATEWAY or "", timeout=12) as client:
+            credentials, auth = self.create_session(client)
+            _, other = self.create_session(client)
+            endpoint = f"/runs/{uuid4().hex}/replay"
+            for _ in range(20):
+                self.assertEqual(client.post(endpoint, headers=auth).status_code, 404)
+
+            reconnect = (
+                client.post("/auth/login", json=credentials).raise_for_status().json()
+            )
+            other_session = {"Authorization": f"Bearer {reconnect['access_token']}"}
+            limited = client.post(endpoint, headers=other_session)
+            self.assertEqual(limited.status_code, 429)
+            self.assertGreaterEqual(int(limited.headers["Retry-After"]), 1)
+            self.assertLessEqual(int(limited.headers["Retry-After"]), 60)
+            self.assertEqual(client.get("/runs", headers=auth).status_code, 200)
+            self.assertEqual(client.post(endpoint, headers=other).status_code, 404)
+
     def create_session(self, client):
         credentials = {
             "email": f"scd-{uuid4().hex}@example.com",

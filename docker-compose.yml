@@ -23,6 +23,7 @@ services:
       ORCHESTRATOR_API_URL: http://orchestrator:8000
       PROFILES_API_URL: http://profiles:8000
       AGENTOPS_API_URL: http://agentops:8000
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8002:8000"
     depends_on:
@@ -32,8 +33,17 @@ services:
         condition: service_healthy
       agentops:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7.4.7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10

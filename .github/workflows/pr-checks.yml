@@ -18,6 +18,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-dev.txt
+            services/gateway/requirements.txt
             services/verdict/requirements.txt
             services/profiles/requirements.txt
       - run: python -m pip install -r requirements-dev.txt

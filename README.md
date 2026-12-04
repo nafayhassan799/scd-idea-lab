@@ -163,7 +163,13 @@ Set `SCD_BROWSER_EXECUTABLE` to use an installed Chrome instead of Playwright's 
 
 The service reads [the initial rules](config/verdict-rules.json) at startup. Set `VERDICT_RULES_PATH` to load a different file, including a file mounted from a Kubernetes ConfigMap. Testing a replacement ruleset requires restarting the service.
 
+## Gateway rate limits
+
+The gateway uses Redis for shared 60-second counters. Registration allows 30 requests per client address and login allows 60. Each signed-in account gets 20 requests per window across Validate, Discover, what-if, challenge, and replay. Throttled requests return HTTP 429 with `Retry-After`. Reads and decisions on already-paused runs use their existing routes. If Redis is unavailable, guarded actions return HTTP 503.
+
+Compose starts Redis on its internal network. For native development, run Redis separately and set `REDIS_URL`. Behind a reverse proxy, Uvicorn uses forwarded client addresses only from configured trusted peers. Set `FORWARDED_ALLOW_IPS` to your deployment's proxy addresses or networks. The UI proxy overwrites the forwarded client address with its connection peer. Without a trusted proxy setting, browser requests share the proxy's login and registration quotas.
+
 ## Handoff and remaining integration
 
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
-- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes live Discover and claim review, live scoring and actual tool-budget enforcement, gateway rate limits, protected GitHub checks, and cluster deployment.
+- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes verdict caching, live Discover and claim review, live scoring and actual tool-budget enforcement, protected GitHub checks, and cluster deployment.
