@@ -296,7 +296,7 @@ class MockKnowledge:
             if self.unavailable:
                 return httpx2.Response(503)
             current = self.state.model_copy(update={"index_revision": NEXT}) if self.drift and self.revision_calls > 1 else self.state
-            return httpx2.Response(200, json=current.model_dump(mode="json"))
+            return httpx2.Response(200, json=current.model_dump(mode="json", exclude={"coverage_revision"}))
         if path == "/search":
             self.search_calls += 1
             return httpx2.Response(200, json=SearchResponse(
