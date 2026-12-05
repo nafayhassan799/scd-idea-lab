@@ -1,0 +1,40 @@
+services:
+  tools:
+    image: scd-tools:${SCD_SCOUT_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: services/tools/Dockerfile
+    environment:
+      TOOLS_FETCH_TOKEN: ${TOOLS_FETCH_TOKEN:?Set TOOLS_FETCH_TOKEN}
+      TOOLS_BUDGET_TOKEN: ${TOOLS_BUDGET_TOKEN:?Set TOOLS_BUDGET_TOKEN}
+      TOOLS_GITHUB_TOKEN: ${TOOLS_GITHUB_TOKEN:-}
+      TOOLS_STATE_DB: /var/lib/scd-tools/state.sqlite3
+    ports:
+      - "127.0.0.1:8008:8000"
+    networks:
+      - scout-internal
+      - scout-egress
+    volumes:
+      - tools-state:/var/lib/scd-tools
+  scouts:
+    image: scd-scouts:${SCD_SCOUT_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: services/scouts/Dockerfile
+    environment:
+      TOOLS_FETCH_TOKEN: ${TOOLS_FETCH_TOKEN:?Set TOOLS_FETCH_TOKEN}
+      SCOUTS_API_TOKEN: ${SCOUTS_API_TOKEN:?Set SCOUTS_API_TOKEN}
+      SCOUTS_TOOLS_URL: http://tools:8000
+    networks:
+      - scout-internal
+    depends_on:
+      tools:
+        condition: service_healthy
+
+networks:
+  scout-internal:
+    internal: true
+  scout-egress:
+
+volumes:
+  tools-state:

@@ -15,3 +15,4 @@
 | 2026-12-04 | Codex | Added shared Redis gateway rate limits, Compose wiring, and tests for account isolation, retries, and Redis outages. | Student review and any edits are pending. |
 | 2026-12-05 | Codex | Added Redis verdict caching, cache reporting in run traces and AgenticOps, and tests for invalidation, fallback, and replay bypass. | Student review and any edits are pending. |
 | 2026-12-05 | Codex | Packaged the recorded workspace for Kubernetes, added a manifest validation job to the PR workflow, and documented local deployment and verification. | Student review and any edits are pending. |
+| 2026-12-05 | Codex | For Irtaza's Phase 1, read the specifications and code, checked official source policies, implemented M4 and M5 with budget and network controls, normalized records, structured traces, Docker configuration, mocked tests and a separate live smoke, and drafted the design decision and handoff. | Student review and any edits are pending. |

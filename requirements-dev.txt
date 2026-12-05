@@ -1,6 +1,6 @@
 -r services/verdict/requirements.txt
 -r requirements-redis.txt
 -r services/profiles/requirements.txt
-httpx2==2.17.0
+-r services/scouts/requirements.txt
 mypy==2.4.1
 ruff==0.17.6
