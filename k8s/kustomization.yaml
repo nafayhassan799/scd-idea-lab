@@ -11,11 +11,14 @@ resources:
   - critic.yaml
   - ideation.yaml
   - agentops.yaml
+  - scouts.yaml
+  - tools.yaml
   - postgres.yaml
   - redis.yaml
   - ingress.yaml
   - gateway-hpa.yaml
   - network-policies.yaml
+  - scouting-network.yaml
   - ../config
 configMapGenerator:
   - name: database-client

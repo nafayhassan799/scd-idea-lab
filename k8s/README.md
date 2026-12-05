@@ -1,6 +1,6 @@
 # Run Idea Lab on Kubernetes
 
-This deployment runs the recorded workspace in the `idea-validator` namespace. It uses one ingress for the UI and its same-origin API proxy. Postgres stores accounts, profiles, runs and traces on a PVC. Redis holds rate-limit counters and cached verdicts in memory, so both reset when Redis restarts.
+This deployment runs the recorded student workspace and standalone live scouting in the `idea-validator` namespace. It uses one ingress for the UI and its same-origin API proxy. Postgres stores accounts, profiles, runs and traces on a PVC. Redis holds rate-limit counters and cached verdicts in memory, so both reset when Redis restarts. The Tool Layer uses a separate PVC for its SQLite budget ledger and cache.
 
 ## Start the local cluster
 
@@ -20,7 +20,7 @@ Build from a clean checkout so the image tags identify the source commit. Other 
 
 ```powershell
 $tag = git rev-parse --short=12 HEAD
-$services = @('ui', 'gateway', 'profiles', 'orchestrator', 'verdict', 'critic', 'ideation', 'agentops')
+$services = @('ui', 'gateway', 'profiles', 'orchestrator', 'verdict', 'critic', 'ideation', 'agentops', 'scouts', 'tools')
 foreach ($service in $services) {
     $image = "idea-lab/${service}:$tag"
     docker build -f "services/$service/Dockerfile" -t $image .
@@ -44,6 +44,23 @@ $password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]
 Remove-Variable password
 ```
 
+Provision the scouting credentials once. The fetch token is shared by M4 and M5, the budget token is mounted only in M5, and the Scouts API token is mounted only in M4. If authenticated GitHub search is needed, provide `tools-provider-credentials` with a `github-token` key using your usual Secret provisioning method.
+
+```powershell
+foreach ($name in 'tools-fetch-credentials', 'tools-budget-credentials', 'scouts-api-credentials') {
+    $token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    @{
+        apiVersion = 'v1'
+        kind = 'Secret'
+        metadata = @{ name = $name; namespace = 'idea-validator' }
+        stringData = @{ token = $token }
+    } | ConvertTo-Json -Compress | kubectl --context $cluster create -f -
+    $created = $LASTEXITCODE -eq 0
+    Remove-Variable token
+    if (-not $created) { throw "Could not create $name" }
+}
+```
+
 ```powershell
 $rendered = kubectl kustomize k8s
 if ($LASTEXITCODE) { throw 'Manifest rendering failed' }
@@ -52,6 +69,7 @@ $manifests | kubectl --context $cluster apply --dry-run=server --validate=strict
 if ($LASTEXITCODE) { throw 'Manifest validation failed' }
 $manifests | kubectl --context $cluster apply -f -
 kubectl --context $cluster -n idea-validator rollout status statefulset/postgres --timeout=180s
+kubectl --context $cluster -n idea-validator rollout status statefulset/tools --timeout=180s
 kubectl --context $cluster -n idea-validator wait --for=condition=available deployment --all --timeout=240s
 ```
 
@@ -95,6 +113,17 @@ kubectl --context $context -n $namespace rollout undo deployment/gateway
 kubectl --context $context -n $namespace rollout status deployment/gateway --timeout=120s
 ```
 
-The recorded services are deployed here. The M5 Tool Layer, its external egress policy, vector storage, scorer/model services, and data, training and evaluation jobs will be added as those workloads become available. The local ingress uses HTTP and browser authentication requests share the gateway's proxy-address quota.
+### Verify live scouting
+
+Run the smoke test with cluster operator access. It enrolls a fresh job from inside M5, checks that M5 can open an external HTTPS connection while M4 is blocked, and runs the M4 CLI to collect two records from each of the three live sources.
+
+```powershell
+./k8s/smoke-scouting.ps1 -Context scd-idea-lab
+kubectl --context scd-idea-lab -n idea-validator get pods,pvc,networkpolicy
+```
+
+M4 can connect to the internal `tools` service on port 8000. On the documented IPv4 cluster, M5 alone can make external TCP 443 connections, and its HTTP client restricts fetches to the supported providers. Keep M5 at one replica while it owns the SQLite ledger. M4 and M5 stay behind the namespace network policies. Student runs still use recorded evidence while orchestrator approval wiring is pending. The scheduled scout job, vector storage, scorer and model services, and ingestion and evaluation jobs remain integration work.
+
+The local ingress uses HTTP, and browser authentication requests share the gateway's proxy-address quota.
 
 See the [local verification record](../docs/kubernetes-smoke.md) for the first deployment results.

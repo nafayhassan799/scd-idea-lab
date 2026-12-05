@@ -21,6 +21,7 @@ jobs:
             requirements-redis.txt
             services/verdict/requirements.txt
             services/profiles/requirements.txt
+            services/scouts/requirements.txt
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check .
       - run: python -m mypy contracts services
@@ -80,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [ui, gateway, orchestrator, profiles, verdict, critic, ideation, agentops]
+        service: [ui, gateway, orchestrator, profiles, verdict, critic, ideation, agentops, scouts, tools]
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f services/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:${{ github.sha }} .

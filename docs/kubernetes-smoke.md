@@ -13,3 +13,13 @@ On 2026-12-05, the recorded workspace ran on Minikube v1.39.0 with Kubernetes v1
 | Failed update and rollback | A missing gateway image reached `ImagePullBackOff`. The previous replica stayed ready and ingress returned HTTP 200 in five checks. `kubectl rollout undo` restored the original image and the readiness check still passed. |
 
 A resource sample after deployment showed 12 MiB for UI, 48 MiB for gateway, 51 MiB for orchestrator, 43 MiB for Postgres, and 3 MiB for Redis. Sampled CPU ranged from 1m for UI to 77m for Profiles after its rollout. These are local smoke-test samples. The live scoring and retrieval workloads will need their own resource measurements and the M5 egress check.
+
+## Live scouting integration
+
+On 2026-12-05, the Scouts Deployment and Tool Layer StatefulSet both reached `1/1` ready on the same Calico cluster. The M5 `data-tools-0` claim bound to a 1 GiB volume. The new images used the combined application source tag `cdfdab63789f`.
+
+- `./k8s/smoke-scouting.ps1` opened a connection to `api.github.com:443` from M5 and confirmed that the same route was blocked from M4. M4 fetched two fresh records each from Hacker News, GitHub and npm through the internal M5 service.
+- The recorded job used six upstream pages and five fetch steps. Replacing the M5 pod preserved both counters on its PVC, and both workloads returned to readiness.
+- The recorded student API continued to return HTTP 200 at `/api/ready` through ingress.
+
+One `kubectl top pods` sample near pod startup showed 42 MiB for Scouts and 41 MiB for the Tool Layer. This smoke run used a single Tool Layer replica with no hosted model calls.

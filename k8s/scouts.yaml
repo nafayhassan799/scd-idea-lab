@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: scouts
+spec:
+  selector:
+    app: scouts
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scouts
+  labels:
+    runtime: api
+spec:
+  selector:
+    matchLabels:
+      app: scouts
+  template:
+    metadata:
+      labels:
+        app: scouts
+    spec:
+      containers:
+        - name: app
+          image: idea-lab/scouts:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: SCOUTS_TOOLS_URL
+              value: http://tools:8000
+            - name: TOOLS_FETCH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-fetch-credentials
+                  key: token
+            - name: SCOUTS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: scouts-api-credentials
+                  key: token
