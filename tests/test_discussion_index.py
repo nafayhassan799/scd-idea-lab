@@ -31,30 +31,39 @@ class FixtureEmbedder:
 class DiscussionIndexTests(TestCase):
     def test_index_replay_retrieval_and_mirrors_do_not_inflate_product_counts(self):
         with connect(DSN) as db:
-            if db.execute("SELECT current_database() AS name").fetchone()["name"] != "p7_discussion_test":
+            if db.execute("SELECT current_database() AS name").fetchone()["name"] not in {
+                "p7_discussion_test", "p7_origin_mapping_test",
+            }:
                 raise ValueError("This regression requires the separate synthetic test database.")
         suffix = uuid4().hex[:12]
         native = str(int(uuid4().int % (10**10)) + 1)
-        quote = "quasarplanning recurring calendars unexpectedly change time zones for remote teams."
+        quote = f"quasarplanning recurring calendars unexpectedly change time zones for remote teams {suffix}."
         product = sample("github", native, title="fixtures/product-" + suffix, text=quote)
         embedder = FixtureEmbedder()
         ingest(DSN, embedder, [product], "discussion-fixture-" + suffix)
         with connect(DSN) as db:
             card_id = db.execute("SELECT card_id FROM source_record WHERE id=%s", (product.record_id,)).fetchone()["card_id"]
         repo = "fixtures/project-" + suffix
+        reviewed_origin = "origin-" + suffix
         issue = github_issue({"number": 17, "html_url": f"https://github.com/{repo}/issues/17",
                               "title": "Calendar issue", "body": quote,
-                              "created_at": "2026-01-01T00:00:00Z"}, repo, 17, "planning", NOW, "origin-a")
+                              "created_at": "2026-01-01T00:00:00Z"}, repo, 17, "planning", NOW, reviewed_origin)
         comment_id = int(uuid4().int % (10**10)) + 1
-        comment = hn_comment({"id": comment_id, "parent": 1, "type": "comment", "text": quote,
-                              "time": 1767225600}, comment_id, "planning", NOW, "origin-b")
+        comment = hn_comment({"id": comment_id, "parent": 1, "type": "comment",
+                              "text": f"quasarplanning is missing shared calendar invitations {suffix}.",
+                              "time": 1767225600}, comment_id, "planning", NOW, reviewed_origin)
         assert issue and comment
+        affiliations = {reviewed_origin: product.record_id}
         with connect(DSN) as db:
             before = db.execute("SELECT (SELECT count(*) FROM card) AS cards, "
                                 "(SELECT count(*) FROM source_record) AS sources").fetchone()
-        state, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)])
+        with self.assertRaises(ValueError):
+            index_discussions(DSN, embedder, [(issue, card_id)], affiliations={})
+        state, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)],
+                                         affiliations=affiliations)
         self.assertEqual(count, 2)
-        replay, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)])
+        replay, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)],
+                                          affiliations=affiliations)
         self.assertEqual((replay, count), (state, 0))
         with connect(DSN) as db:
             after = db.execute("SELECT (SELECT count(*) FROM card) AS cards, "
@@ -79,4 +88,6 @@ class DiscussionIndexTests(TestCase):
         self.assertEqual(len(ours), 1)
         self.assertIsNotNone(index.evidence(rows[0]["id"]))
         with self.assertRaises(ValueError):
-            index_discussions(DSN, embedder, [(issue, "missing-family")])
+            index_discussions(DSN, embedder, [(issue, "missing-family")], affiliations=affiliations)
+        with self.assertRaises(ValueError):
+            index_discussions(DSN, embedder, [(issue, card_id)], affiliations={reviewed_origin: "unknown-product"})
