@@ -1,6 +1,6 @@
 # Idea Lab implementation handoff
 
-Read this first at the start of each phase. The current update is under [Phase 4 handoff](#phase-4-handoff). Sections A–K and the Phase 2 and Phase 3 handoffs preserve the earlier work.
+Read this first at the start of each phase. The current update is under [Phase 5 handoff](#phase-5-handoff). Sections A–K and the earlier phase handoffs preserve the previous work.
 
 ## A. Project overview
 
@@ -393,3 +393,85 @@ Host unittest discovery ran 92 cases with 72 passes and 20 external-integration 
 Complete M3 live dispatch, authorized additional evidence, M12 entailment review, M13 stage import and the final cluster checks with Nafay. The lexical baseline misses paraphrases and treats source-supplied claims conservatively. Planning effort and confidence are preliminary estimates. Multi-platform support and public market evidence remain sparse in the demonstrated case.
 
 Both students still independently author ten retrieval queries each, reconcile relevance judgments, and inspect corpus quality and niche coherence. Phase 5 requires at least 300 versioned scoring examples, at least 60 genuinely hand-checked examples, a disjoint evaluation split, and a distinct verdict-tuning dataset. Fine-tune a 1B–3B model with LoRA or QLoRA, compare base, tuned and hosted fallback on the same checked evaluation set, and keep hosted inference behind M5. The M9 backend contract and fixed rubric baseline are ready for that phase.
+
+## Phase 5 handoff
+
+Phase 5 runs on `feat/irtaza-model-finetuning` from the verified Phase 4 head `f3766d4093e99a2132d2cbe520b0c05cdef06776`. The stacked [PR #16](https://github.com/nafayhassan799/scd-idea-lab/pull/16) implements [issue #15](https://github.com/nafayhassan799/scd-idea-lab/issues/15). The preceding [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) remains open with 19 successful checks. The repository-local author is Irtaza Abid and the GitHub CLI identity was verified as `izumi622`.
+
+### Formal approval recheck
+
+Irtaza authorized formal approvals following the AI-assisted reviews, conditional on a PR being ready for review and free of blocking defects. On 2026-12-05 all five still had draft status, the same heads as Phase 4, green CI, and their previous COMMENT reviews. No approval was submitted and no PR was merged.
+
+| Draft PR | Rechecked head | Checks passed | Outstanding finding |
+| --- | --- | ---: | --- |
+| [#1](https://github.com/nafayhassan799/scd-idea-lab/pull/1#pullrequestreview-6202191523) | `4148cc068d0ee8a00b43640a2121c972738dbef1` | 11 | Proxy-aware authentication quota isolation |
+| [#2](https://github.com/nafayhassan799/scd-idea-lab/pull/2#pullrequestreview-6202191689) | `1a88c3804308711a5bbd4eff716df8d2e66b11c8` | 11 | Optional cold-key coalescing under load |
+| [#4](https://github.com/nafayhassan799/scd-idea-lab/pull/4#pullrequestreview-6202191930) | `cc62d1d5fa36111ac9b29afcfcd3f768101b64e1` | 12 | Separate quota memory from cache and add TLS before external deployment |
+| [#8](https://github.com/nafayhassan799/scd-idea-lab/pull/8#pullrequestreview-6202192129) | `2cc6ba227da5454e16ea6babd0fb209ff403e331` | 14 | Live approval admission and Scout CronJob |
+| [#10](https://github.com/nafayhassan799/scd-idea-lab/pull/10#pullrequestreview-6202192369) | `96eb2bf19fdde83047b1731800971be8853058b6` | 17 | Analytics ingress and separate credential when integrating the later M7 overlay |
+
+### Architecture, data, and operation
+
+M10 is a standalone internal service. It verifies a local adapter or merged artifact, applies the pinned tokenizer's chat template, validates every structured result, retries invalid local outputs once, and optionally asks M5 for approved hosted inference. M5 alone owns provider egress, credentials and spend enforcement. M9 can select an authenticated M10 client while retaining its deterministic mode. M11 continues to decide the verdict. The [API and fallback contract](docs/scoring-model-api.md), [ADR](docs/decisions/0006-verified-model-artifacts-and-hosted-budget.md), and `k8s/model/` document routes, budgets, secret names and the CPU rollout.
+
+The laptop has an i7-8850H (6 cores/12 threads), 15.81 GiB visible RAM (1.76 GiB free at capture), Quadro P2000 4,096 MiB (compute capability 6.1; driver 573.71), and 16.86 GiB C: / 11.19 GiB D: free at capture. Docker Desktop 28.3.2 runs Linux amd64 under WSL 2. The Qwen2.5‑1.5B‑Instruct checkpoint uses verified revision `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` and SHA‑256 `dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee`. The source is Apache‑2.0. Weights downloaded once to ignored `.idea-lab-data/m10/base`. [Full pin](data/m10/base-model.json) · [Training commands and notebook](docs/model-training.md)
+
+The 420 candidate examples are split by 70 families as 300 training, 60 validation and 60 held-out test. A separate six-family verdict-tuning set is unlabelled and excluded. The model labels are Codex-assisted and all evidence is synthetic. Exactly zero cases are currently hand-checked. The worksheet hides candidate labels and allocates 30 cases per student. [Split hashes](data/m10/v1/manifest.json) · [Independent worksheet](data/m10/v1/review.md)
+
+### Measured pilot
+
+Native PyTorch `2.7.1+cu118` executed CUDA kernels on the Quadro P2000. The Qwen NF4 QLoRA pilot updated 1,089,536 parameters over 16 optimizer steps and saw 32 training candidates in 207.22 seconds. On the same eight validation examples, completion loss moved from 1.20601 to 0.67719. Peak allocated VRAM was 1.32 GiB. The adapter ID is `qwen2.5-1.5b-m10-e33dda021dc069ec`. The adapter, tokenizer, exact settings, checksums and step log are under ignored `.idea-lab-data/m10/adapter`. [Training workflow](docs/model-training.md)
+
+The original base produced 0/12 valid JSON replies on the fixed compact test. The 16-step QLoRA adapter produced 12/12 valid JSON replies, 8/12 schema-valid replies and 6/6 correct abstentions. It produced no matched numeric predictions on the six compact reference-scored cases. The deterministic scorer was within one point on 1/6 reference-scored cases and had 6/6 correct abstentions on the same subset. [Protocol, full deterministic run and paired examples](docs/model-evaluation.md)
+
+The offline Docker service verified and loaded the pilot's merged weights as `qwen2.5-1.5b-m10-merged-e33dda021dc069ec`. The laptop's CPU float16 generation reached the 85-second deadline for one evidence-bearing differentiation case and returned a typed abstention. A second case with no qualifying feasibility evidence abstained in 28 ms. The measured CPU container used about 0.56 GiB at the end of the smoke; mapped weights are larger and a completed generation may fault additional pages in. Keep the deterministic default for this laptop's CPU deployment.
+
+An isolated M9 instance used the internal authenticated M10 route. A real M6 query returned no qualifying evidence after two retrieval calls. M10 returned six supported abstentions, all four M9 workers completed, and the typed M11 payload contained all six slots. The HTTP request took 2.57 seconds. Local model egress was denied and provider requests remained disabled. Recorded tests cover hosted accept, denial, retry, timeout and identity rules. A real hosted-model comparison requires user approval, provider configuration and its own budget.
+
+Ruff, mypy (101 files) and both Python environments' dependency checks passed. Host discovery ran 109 tests with 89 passes and 20 external integration skips. The PR pipelines include GPU-independent M10 tests, the Postgres/Redis retrieval gate, all service images and strict model overlay validation in disposable Kubernetes. The local Docker model image runs as UID 10001 with private networking and read-only mounted weights. Designated cluster rollout remains separate. [PR checks](https://github.com/nafayhassan799/scd-idea-lab/pull/16/checks)
+
+### Extended checkpoint and Phase 6 readiness
+
+The 56-step run trained on 112 candidate examples in 482.36 seconds. Mean training loss was 0.75537 and validation loss decreased from 1.20601 to 0.42364. Peak allocated VRAM was 1.32 GiB. Its adapter and verified two-shard merge are in `.idea-lab-data/m10/adapter-56` and `.idea-lab-data/m10/merged-56`. The exact hashes and per-step measurements are committed alongside the pilot. [Training and manifests](docs/model-training.md)
+
+On the same compact 12 cases, the extended checkpoint returned 12 valid JSON objects, seven valid contract outputs and six correct reference abstentions. It returned zero usable numeric predictions on six reference-scored cases. Median GPU latency was 11.23 seconds. Both local model comparisons incurred zero API cost. Keep deterministic M9 active and use these artifacts and trace identifiers to build the Phase 6 harness. The academic gate still needs 30 independent hand checks and 150 original contributions from each student, full human-reference comparison, and an authorized hosted run. [Measured comparison and drift plan](docs/model-evaluation.md) · [Student workflow](docs/model-dataset.md)
+
+The native CUDA M10 endpoint verified the extended adapter ID `qwen2.5-1.5b-m10-20e456c736820322`. The live risk request returned HTTP 200 and `local_tuned` with an abstention in 10.10 seconds. A feasibility request needed one corrective retry before the service abstained in 22.74 seconds. The thin-evidence shortcut abstained in 18 ms. [Live GPU endpoint results](data/m10/runs/p2000-56/http-m10-gpu.jsonl)
+
+## Phase 6 handoff
+
+Phase 6 is stacked from Phase 5 head `b04d71121fbafa61c1f521fe5a955eaf587555fd` on `feat/irtaza-evaluation-drift`. [Issue #17](https://github.com/nafayhassan799/scd-idea-lab/issues/17) · [PR #19](https://github.com/nafayhassan799/scd-idea-lab/pull/19)
+
+### Nafay review
+
+Irtaza authorized a Codex-assisted review under `izumi622`. PR #13 remained a draft, with 18/18 GitHub checks and 12/12 local M7 tests at `f2af6675af21044d64ddf827ad995473afdabf1c`. The COMMENT asks for the M9 general revision endpoint, a compatible rollout for `coverage_revision`, refresh after ingestion and coverage transitions, and the paired M9 reader network policy. The review also verified separate read, refresh and analytics credentials and single-writer PVC semantics. No other new Nafay PR appeared in the repository listing. [Submitted COMMENT](https://github.com/nafayhassan799/scd-idea-lab/pull/13#pullrequestreview-6202824540)
+
+PRs #1, #2, #4, #8 and #10 retained the draft status, exact reviewed SHAs and unresolved findings in the Phase 5 table above. Recheck counts were 11, 11, 12, 14 and 17 successful checks. No duplicate comments or formal approvals were submitted and no PR was merged.
+
+### M10 numeric remediation
+
+The verified tokenizer audit aligned all 300 training completions through the pinned chat template and EOS. The original dataset has 240 numerical and 60 abstention labels with consistent qualifying-ID shape. Numeric score and confidence tokens represented 1,800 of 14,830 completion tokens, and all scored examples had the same first evidence ID, `ev-1`. The Phase 5 behavior pointed to weak decision supervision and ambiguity about unfavorable versus missing evidence. The v2 prompt makes this distinction explicit and emphasizes score/confidence token loss eightfold. This combined trial cannot attribute the improvement to an individual change.
+
+The native GPU finished all 300 training examples and 150 optimizer steps in 1,257.78 seconds. Weighted validation loss fell from 1.60558 to 0.31629. The 75-step midpoint passed every preliminary validation gate and was selected over the full-epoch checkpoint. It achieved six valid scores and five within one across six numeric references, five of six correct abstentions, and 11 of 12 full-contract-valid responses. The Phase 5 56-step checkpoint on that same validation subset had two valid scores and eight valid responses. On the disclosed regression benchmark the selected checkpoint achieved six numeric scores and 12/12 valid responses where the old checkpoint made zero valid numeric predictions. The regression still had MAE 1.3333 over six numeric pairs. [Model comparison and exact denominators](docs/model-evaluation.md)
+
+The selected adapter `qwen2.5-1.5b-m10-63f44df27a93e5dc` saved in `.idea-lab-data/m10/adapter-numeric-v2/step-75` passed SHA-256 checks and was merged once to `.idea-lab-data/m10/merged-numeric-v2`. The live CUDA HTTP server returned competition 1.0 at confidence 0.48 with `ev-1` in 22.23 seconds. A second request without admissible records abstained in 9 ms. The M9 HTTP client accepted the identical score and model identity. M11 accepted six slots and still applied its evidence gate. M9 remains deterministic by default while student scoring and calibration against real evidence are pending. [Training and manifests](docs/model-training.md) · [GPU HTTP evidence](data/m10/runs/p2000-numeric-v2/http.json)
+
+The same endpoint also scored a synthetic record carrying an M6-shaped identifier and cited that exact ID. A controlled probe sent injected malformed JSON through the production M10 HTTP handler and used the real CUDA model on the single corrective retry. It returned a validated competition score of 1.0. [Retry evidence](data/m10/runs/p2000-numeric-v2/http-controlled-retry.json)
+
+### M13 evaluation and drift
+
+The M13 fixture gate passed all 18 rule-labelled verdict cases across six tuning and twelve final cases, the M9 contract and citation checks, the 20-query retrieval gate and 14 recorded behavior cases. The optional isolated accounts run also exercised genuine M3 approval and decline transitions with recorded search, bringing the behavior total to 16. The hybrid retrieval fixture measured precision@5 0.260, recall@5 1.000, MRR@5 0.975 and nDCG@5 0.96458. All returned synthetic citations were verified. A moved reference in a disposable copy deliberately caused one false GO and a nonzero exit. [Passing run](data/evaluation/runs/phase6/fixture-integrated.json) · [Intentionally failed run](data/evaluation/runs/phase6/intentional-failure.json)
+
+Read-only M6 export at `d00cc656-0cfd-4c24-86af-362085c4d75d:2` returned 2,180 canonical cards and 2,491 source memberships. M7 still had 14 insufficient-evidence classifications and zero supported recurring pains or gaps. Two reads found no card changes. The controlled drift report detected 25 new, 15 removed and 10 changed cards, an unavailable source, source and niche distribution shifts, and abstention drift. It suppressed the eight-sample citation-support change. [Live snapshot baseline](data/evaluation/live-baseline-v1.json) · [Live drift](data/evaluation/runs/phase6/live-drift.json) · [Controlled drift](data/evaluation/runs/phase6/controlled-drift.json) · [Collection follow-up #18](https://github.com/nafayhassan799/scd-idea-lab/issues/18)
+
+Producer traces and read-only export contract cover M4, M5, M6i, M6, M7, M9, M10 and evaluation. The root harness reports correlated run and step IDs without payload content or credentials. The evaluation image runs as UID 10001, has a fixture mode verified with networking disabled, and exposes the pinned live, suspended nightly and post-ingestion Job templates. The shared dashboard ingestion and designated-cluster execution remain separate. Host tests ran 118 cases with 98 passes and 20 external integration skips. [Evaluation contract](docs/evaluation-api.md) · [Drift policy](docs/drift.md) · [Kubernetes Jobs](k8s/evaluation/README.md)
+
+Phase 7 can use these gates, reports and templates for Jenkins and delivery. The academic workflow still requires each student's ten independent retrieval queries, thirty scoring reviews, 150 contributions, independently recorded verdict judgments, joint citation inspection and full human-reference comparison. No human checks or live hosted provider measurements have been recorded. [Student checklist](docs/student-evaluation.md)
+
+## Phase 7 work in progress
+
+The branch `feat/irtaza-jenkins-delivery` is stacked on Phase 6 and tracked by [issue #20](https://github.com/nafayhassan799/scd-idea-lab/issues/20) and [draft PR #21](https://github.com/nafayhassan799/scd-idea-lab/pull/21). Nafay's six PRs remained drafts at the same reviewed heads, so existing comments were retained.
+
+A separate `idea-lab-p7` Minikube cluster started with Calico and a restricted `idea-validator` namespace. Its M13 fixture Job completed and the report PVC bound. A separate fixture-labelled pod's TCP connection to 1.1.1.1:443 timed out under the deny-egress policy. The Phase 6 evaluation image was pushed to the localhost registry with digest `sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74`. Jenkins source smoke build 1 checked out commit `a48b04481892e5d3b90726d9dcf293a0e51e9592`; this run did not build or deploy.
+
+The full Jenkins delivery pipeline and nightly execution, image scans, corpus import, model workload, cross-service policy tests, rollback and real evidence improvement remain unfinished. [Verification details](docs/phase7-progress.md) · [Evidence issue #18](https://github.com/nafayhassan799/scd-idea-lab/issues/18)

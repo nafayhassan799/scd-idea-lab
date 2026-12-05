@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: evaluation-nightly
+  namespace: idea-validator
+spec:
+  schedule: '15 2 * * *'
+  timeZone: Etc/UTC
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 1200
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {app: evaluation-live}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: evaluation
+              image: idea-lab/evaluation:local
+              args:
+                - full
+                - --run-id
+                - "$(RUN_ID)"
+                - --output
+                - "/reports/$(RUN_ID)"
+                - --verdict-reviews
+                - /references/verdict-reviewed.json
+                - --retrieval-input
+                - /references/retrieval-irtaza.json
+                - /references/retrieval-nafay.json
+                - --scoring-report
+                - /references/scoring-reviewed.json
+              env:
+                - name: RUN_ID
+                  valueFrom:
+                    fieldRef: {fieldPath: metadata.uid}
+                - {name: EVAL_KB_URL, value: "http://kb:8000"}
+                - name: KB_API_TOKEN
+                  valueFrom:
+                    secretKeyRef: {name: kb-api-credentials, key: token}
+              volumeMounts:
+                - {name: reports, mountPath: /reports}
+                - {name: references, mountPath: /references, readOnly: true}
+                - {name: temp, mountPath: /tmp}
+              resources:
+                requests: {cpu: 200m, memory: 128Mi}
+                limits: {cpu: "1", memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+          volumes:
+            - name: reports
+              persistentVolumeClaim: {claimName: evaluation-reports}
+            - name: references
+              persistentVolumeClaim: {claimName: evaluation-inputs, readOnly: true}
+            - name: temp
+              emptyDir: {sizeLimit: 64Mi}

@@ -1,0 +1,182 @@
+[
+  {
+    "family_id": "family-9fdaafac4d56",
+    "idea": {
+      "idea_id": "family-9fdaafac4d56",
+      "version": 1,
+      "title": "Inspect luggage cart defects",
+      "summary": "Help airport ground support trainees inspect luggage cart defects with fleet defect ledger.",
+      "audience": "airport ground support trainees",
+      "core_features": [
+        "fleet defect ledger"
+      ],
+      "differentiators": [
+        "towing equipment status"
+      ],
+      "required_skills": [
+        "Go"
+      ],
+      "learning_targets": [
+        "Go",
+        "towing equipment status"
+      ],
+      "dependencies": [
+        "Scenario toolkit"
+      ],
+      "complexity": "small",
+      "delivery": "local"
+    },
+    "human_verdict": null,
+    "review_status": "unreviewed"
+  },
+  {
+    "family_id": "family-2784eaedc49b",
+    "idea": {
+      "idea_id": "family-2784eaedc49b",
+      "version": 1,
+      "title": "Check resit registrations",
+      "summary": "Help remote piano examiners check resit registrations with exam resit workflow.",
+      "audience": "remote piano examiners",
+      "core_features": [
+        "exam resit workflow"
+      ],
+      "differentiators": [
+        "practice assignment exports"
+      ],
+      "required_skills": [
+        "Ruby"
+      ],
+      "learning_targets": [
+        "Ruby",
+        "practice assignment exports"
+      ],
+      "dependencies": [
+        "Scenario toolkit"
+      ],
+      "complexity": "small",
+      "delivery": "local"
+    },
+    "human_verdict": null,
+    "review_status": "unreviewed"
+  },
+  {
+    "family_id": "family-979a5d0dd89a",
+    "idea": {
+      "idea_id": "family-979a5d0dd89a",
+      "version": 1,
+      "title": "Document filter replacements",
+      "summary": "Help municipal swimming pool stewards document filter replacements with pool filter logs.",
+      "audience": "municipal swimming pool stewards",
+      "core_features": [
+        "pool filter logs"
+      ],
+      "differentiators": [
+        "chlorine cartridge inventory"
+      ],
+      "required_skills": [
+        "Rust"
+      ],
+      "learning_targets": [
+        "Rust",
+        "chlorine cartridge inventory"
+      ],
+      "dependencies": [
+        "Scenario toolkit"
+      ],
+      "complexity": "small",
+      "delivery": "local"
+    },
+    "human_verdict": null,
+    "review_status": "unreviewed"
+  },
+  {
+    "family_id": "family-de87ca2ed112",
+    "idea": {
+      "idea_id": "family-de87ca2ed112",
+      "version": 1,
+      "title": "Review sign dimensions",
+      "summary": "Help outdoor sign permit clerks review sign dimensions with sign permit queue.",
+      "audience": "outdoor sign permit clerks",
+      "core_features": [
+        "sign permit queue"
+      ],
+      "differentiators": [
+        "height exceptions"
+      ],
+      "required_skills": [
+        "Python"
+      ],
+      "learning_targets": [
+        "Python",
+        "height exceptions"
+      ],
+      "dependencies": [
+        "Scenario toolkit"
+      ],
+      "complexity": "small",
+      "delivery": "local"
+    },
+    "human_verdict": null,
+    "review_status": "unreviewed"
+  },
+  {
+    "family_id": "family-204046bfe43f",
+    "idea": {
+      "idea_id": "family-204046bfe43f",
+      "version": 1,
+      "title": "Document shutter faults",
+      "summary": "Help vintage camera restorers document shutter faults with shutter defect cards.",
+      "audience": "vintage camera restorers",
+      "core_features": [
+        "shutter defect cards"
+      ],
+      "differentiators": [
+        "lens compatibility"
+      ],
+      "required_skills": [
+        "SQL"
+      ],
+      "learning_targets": [
+        "SQL",
+        "lens compatibility"
+      ],
+      "dependencies": [
+        "Scenario toolkit"
+      ],
+      "complexity": "small",
+      "delivery": "local"
+    },
+    "human_verdict": null,
+    "review_status": "unreviewed"
+  },
+  {
+    "family_id": "family-20c266ba2fca",
+    "idea": {
+      "idea_id": "family-20c266ba2fca",
+      "version": 1,
+      "title": "Record signal lamp checks",
+      "summary": "Help retired rail signal volunteers record signal lamp checks with signal lamp log.",
+      "audience": "retired rail signal volunteers",
+      "core_features": [
+        "signal lamp log"
+      ],
+      "differentiators": [
+        "stock replacement"
+      ],
+      "required_skills": [
+        "Java"
+      ],
+      "learning_targets": [
+        "Java",
+        "stock replacement"
+      ],
+      "dependencies": [
+        "Scenario toolkit"
+      ],
+      "complexity": "small",
+      "delivery": "local"
+    },
+    "human_verdict": null,
+    "review_status": "unreviewed"
+  }
+]

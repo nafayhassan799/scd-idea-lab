@@ -1,0 +1,33 @@
+[
+  {
+    "ready": {
+      "status": "ready",
+      "model": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+      "deployment": "m10-service-v1"
+    }
+  },
+  {
+    "example_id": "family-cb4b88e86dec-competition",
+    "split": "validation",
+    "http_status": 200,
+    "route": "local_tuned",
+    "parent_step": "p6-citation-robustness",
+    "latency_ms": 18088,
+    "reference_score": 1.0,
+    "reference_ids": [
+      "ev_e54566c7bd3f672f40b7bcafddbf49b9"
+    ],
+    "prediction": {
+      "schema_version": "1",
+      "dimension": "competition",
+      "rubric_version": "m9-validation-v1",
+      "model": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+      "score": 1.0,
+      "confidence": 0.48,
+      "reason": "Two active tools offer similar functionality.",
+      "evidence_ids": [
+        "ev_e54566c7bd3f672f40b7bcafddbf49b9"
+      ]
+    }
+  }
+]

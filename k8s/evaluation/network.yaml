@@ -1,0 +1,38 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: evaluation-fixture-isolation
+spec:
+  podSelector:
+    matchLabels: {app: evaluation-fixture}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: evaluation-live-egress
+spec:
+  podSelector:
+    matchLabels: {app: evaluation-live}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [kb, trends]}
+      ports: [{protocol: TCP, port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: evaluation-internal-ingress
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [kb, trends]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: evaluation-live}
+      ports: [{protocol: TCP, port: 8000}]

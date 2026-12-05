@@ -8,9 +8,16 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 
+from contracts.inference import (
+    HostedBudget,
+    HostedBudgetStatus,
+    HostedInference,
+    HostedResponse,
+)
 from contracts.scouting import BudgetRequest, BudgetStatus, FetchRequest, FetchResponse
 from services.source_api import (
     ERROR_RESPONSES,
+    BoundedBody,
     Credential,
     SourceFailure,
     add_error_handlers,
@@ -19,22 +26,26 @@ from services.source_api import (
     valid_token,
 )
 from services.tools.fetcher import Fetcher
+from services.tools.hosted import HostedLedger, HostedProvider, PriceCeilings
 from services.tools.state import Store
 from services.tools.transport import PublicTransport
 
 
 def create_app(
     fetcher: Fetcher | None = None, *, fetch_token: str | None = None, budget_token: str | None = None,
+    hosted: HostedProvider | None = None, inference_token: str | None = None,
 ) -> FastAPI:
     if fetch_token is None:
         fetch_token = os.getenv("TOOLS_FETCH_TOKEN", "")
     if budget_token is None:
         budget_token = os.getenv("TOOLS_BUDGET_TOKEN", "")
     github_token = os.getenv("TOOLS_GITHUB_TOKEN", "")
+    inference_key = inference_token if inference_token is not None else os.getenv("TOOLS_INFERENCE_TOKEN", "")
     state_db = Path(os.getenv("TOOLS_STATE_DB", ".scd-tools/state.sqlite3"))
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
+        application.state.hosted = hosted
         if fetcher is not None:
             application.state.fetcher = fetcher
             yield
@@ -46,6 +57,15 @@ def create_app(
             application.state.fetcher = Fetcher(store, transport, github_token)
         except (OSError, sqlite3.Error):
             application.state.fetcher = None
+        if hosted is None and transport is not None and os.getenv("TOOLS_HOSTED_ENABLED", "0") == "1":
+            key = os.getenv("TOOLS_GROQ_API_KEY", "")
+            try:
+                inputs = int(os.environ["TOOLS_HOSTED_INPUT_MICROS_PER_MILLION"])
+                outputs = int(os.environ["TOOLS_HOSTED_OUTPUT_MICROS_PER_MILLION"])
+                if valid_token(key) and valid_token(inference_key) and 0 < min(inputs, outputs) <= max(inputs, outputs) <= 10_000_000:
+                    application.state.hosted = HostedProvider(HostedLedger(store), transport, key, PriceCeilings(inputs, outputs))
+            except (KeyError, ValueError, sqlite3.Error):
+                application.state.hosted = None
         try:
             yield
         finally:
@@ -53,6 +73,7 @@ def create_app(
                 transport.executor.shutdown(wait=False, cancel_futures=True)
 
     application = FastAPI(title="Idea Lab Tool Layer", version="1", lifespan=lifespan)
+    application.add_middleware(BoundedBody)
     add_error_handlers(application)
 
     def configured() -> Fetcher:
@@ -88,6 +109,28 @@ def create_app(
     def fetch(body: FetchRequest, auth: Annotated[Credential, Depends(bearer)]) -> FetchResponse:
         authorize(fetch_token, auth)
         return configured().fetch(body)
+
+    def hosted_service() -> HostedProvider:
+        service: HostedProvider | None = application.state.hosted
+        if service is None or not valid_token(inference_key) or inference_key in {fetch_token, budget_token}:
+            raise SourceFailure("not_ready")
+        return service
+
+    @application.put("/inference/budgets", responses=ERROR_RESPONSES)
+    def inference_budget(body: HostedBudget, auth: Annotated[Credential, Depends(bearer)]) -> HostedBudgetStatus:
+        authorize(budget_token, auth)
+        try:
+            return hosted_service().ledger.budget(body)
+        except sqlite3.Error as exc:
+            raise SourceFailure("not_ready") from exc
+
+    @application.post("/inference", responses=ERROR_RESPONSES)
+    def inference(body: HostedInference, auth: Annotated[Credential, Depends(bearer)]) -> HostedResponse:
+        authorize(inference_key, auth)
+        try:
+            return hosted_service().inference(body)
+        except sqlite3.Error as exc:
+            raise SourceFailure("not_ready") from exc
 
     return application
 

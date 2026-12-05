@@ -116,6 +116,8 @@ def create_app(
             "schema_version": "1", "scope": context["scope"], "parent_step": context["parent_step"],
             "step_id": uuid4().hex, "agent": "trends", "kind": "tool_call", "tool": tool,
             "analysis_id": context["analysis_id"], "index_revision": context["index_revision"],
+            "model_revision": view.snapshot.model_revision, "taxonomy_version": context["taxonomy_version"],
+            "status": "completed", "evidence_count": view.snapshot.manifest.records,
             "latency_ms": elapsed, "ts": datetime.now(UTC).isoformat(),
         }), flush=True)
 

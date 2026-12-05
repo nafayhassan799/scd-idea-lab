@@ -8,7 +8,10 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from contracts.scouting import ScoutRequest, ScoutResponse, Source
+from pydantic import TypeAdapter
+
+from contracts.producer_trace import ProducerTrace
+from contracts.scouting import Scope, ScoutRequest, ScoutResponse, Source, StepId
 from jobs.ingestion.collect import plan
 from jobs.ingestion.index import ingest
 from jobs.ingestion.normalize import matches_query
@@ -69,14 +72,17 @@ def run(snapshot: Path) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, required=True)
+    parser.add_argument("--scope-id", help="Optional existing evaluation/capture job ID.")
+    parser.add_argument("--parent-step")
     args = parser.parse_args()
+    scope = Scope(kind="job", id=args.scope_id) if args.scope_id else None
+    parent = TypeAdapter(StepId).validate_python(args.parent_step) if args.parent_step else None
     report = run(args.snapshot)
-    print(json.dumps({
-        "schema_version": "1", "scope": {"kind": "job", "id": report["run_id"]},
-        "parent_step": None, "step_id": report["run_id"], "agent": "ingestion",
-        "kind": "decision", "tool": "snapshot_index", "status": "completed",
-        "snapshot_sha256": report["snapshot_sha256"], "index_revision": report["index_revision"],
-        "latency_ms": report["latency_ms"], "added_cards": report["added_cards"],
-        "source_errors": report["source_errors"], "ts": datetime.now(UTC).isoformat(),
-    }), file=sys.stderr)
+    event = ProducerTrace(
+        scope=scope or Scope(kind="job", id=report["run_id"]), parent_step=parent,
+        step_id=report["run_id"], agent="ingestion", kind="decision", tool="snapshot_index",
+        status="partial" if report["source_errors"] else "completed", index_revision=report["index_revision"],
+        latency_ms=report["latency_ms"], evidence_count=report["corpus"]["cards"], ts=datetime.now(UTC),
+    )
+    print(event.model_dump_json(exclude_none=True), file=sys.stderr)
     print(json.dumps(report, sort_keys=True))

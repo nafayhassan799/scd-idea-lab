@@ -86,7 +86,8 @@ async def score(plan: Plan, request: ValidationRequest, observation: Observation
         rationale=plan.reason,
     )
     result = await backend.score(task)
-    if (result.dimension, result.rubric_version, result.model) != (plan.dimension, RUBRIC_VERSION, backend.version):
+    allowed_models = getattr(backend, "accepted_models", {backend.version})
+    if (result.dimension, result.rubric_version) != (plan.dimension, RUBRIC_VERSION) or result.model not in allowed_models:
         raise ValueError("Backend returned incompatible scoring metadata.")
     if not set(result.evidence_ids) <= set(task.qualifying_ids):
         raise ValueError("Backend cited evidence outside the admissible excerpt set.")

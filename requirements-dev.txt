@@ -5,3 +5,5 @@
 -r services/kb/requirements.txt
 mypy==2.4.1
 ruff==0.17.6
+PyYAML==6.0.3
+psutil==7.1.3

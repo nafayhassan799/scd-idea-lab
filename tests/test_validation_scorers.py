@@ -20,9 +20,10 @@ from contracts.validation_scoring import (
     verdict_payload,
 )
 from contracts.verdict import Decision, Dimension, EvidenceItem, ScoredDimension
+from services.source_api import MAX_BODY
 from services.validation_scorers import competition, demand, feasibility, risk
 from services.validation_scorers.evidence import EvidenceReader, Observation
-from services.validation_scorers.main import MAX_BODY, create_app
+from services.validation_scorers.main import create_app
 from services.validation_scorers.model import RUBRIC_VERSION, DeterministicRubric
 from services.validation_scorers.runner import Runner, can_reuse
 from services.verdict.engine import evaluate

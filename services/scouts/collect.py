@@ -1,5 +1,6 @@
 """Collect public launch, repository and package records via M5."""
 
+import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -7,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import uuid4
 
+from contracts.producer_trace import ProducerTrace
 from contracts.scouting import (
     FetchRequest,
     FetchResponse,
@@ -40,13 +42,20 @@ class Scouts:
         self.trace = trace
 
     def collect(self, request: ScoutRequest) -> ScoutResponse:
+        started = time.monotonic()
         step_id = uuid4().hex
         with ThreadPoolExecutor(max_workers=len(request.sources), thread_name_prefix="m4-source") as executor:
             tasks = [executor.submit(self._source, request, source, step_id) for source in request.sources]
-            return ScoutResponse(
-                scope=request.scope, parent_step=request.parent_step, step_id=step_id,
-                sources=[task.result() for task in tasks],
-            )
+            sources = [task.result() for task in tasks]
+        event = ProducerTrace(
+            scope=request.scope, parent_step=request.parent_step, step_id=step_id, agent="scouts",
+            kind="decision", tool="scout_batch", ts=datetime.now(UTC),
+            latency_ms=round((time.monotonic() - started) * 1000),
+            status="partial" if any(source.status != "fresh" for source in sources) else "completed",
+            evidence_count=sum(len(source.records) for source in sources),
+        )
+        print(event.model_dump_json(exclude_none=True), file=sys.stderr, flush=True)
+        return ScoutResponse(scope=request.scope, parent_step=request.parent_step, step_id=step_id, sources=sources)
 
     def _source(self, request: ScoutRequest, source: Source, parent: str) -> ScoutSource:
         started = time.monotonic()

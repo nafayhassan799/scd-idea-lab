@@ -1,5 +1,6 @@
 """Authentication, structured errors, and JSON-line traces for M4 and M5."""
 
+import asyncio
 import hmac
 import sys
 
@@ -7,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from contracts.scouting import ErrorCode, ServiceError, SourceTrace
 
@@ -32,6 +34,39 @@ ERROR_RESPONSES: dict[int | str, dict[str, type[ServiceError]]] = {
     status: {"model": ServiceError} for status, _ in ERRORS.values()
 }
 Credential = HTTPAuthorizationCredentials | None
+MAX_BODY = 128 * 1024
+
+
+class BoundedBody:
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST":
+            await self.app(scope, receive, send)
+            return
+        buffer = bytearray()
+        try:
+            async with asyncio.timeout(10):
+                while True:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return
+                    chunk = message.get("body", b"")
+                    if len(buffer) + len(chunk) > MAX_BODY:
+                        await JSONResponse({"schema_version": "1", "code": "request_too_large"}, 413)(scope, receive, send)
+                        return
+                    buffer.extend(chunk)
+                    if not message.get("more_body"):
+                        break
+        except TimeoutError:
+            await JSONResponse({"schema_version": "1", "code": "request_timeout"}, 408)(scope, receive, send)
+            return
+
+        async def replay() -> Message:
+            return {"type": "http.request", "body": bytes(buffer), "more_body": False}
+
+        await self.app(scope, replay, send)
 
 
 class SourceFailure(Exception):

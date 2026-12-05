@@ -1,0 +1,5 @@
+accelerate==1.10.1
+huggingface-hub==0.36.0
+peft==0.17.1
+PyYAML==6.0.3
+transformers==4.57.6

@@ -1,0 +1,44 @@
+{
+  "test_sha256": "34c0eed236d8973835b5db2773d44f67fee6ee64cff59d669bbc6caae3bd59b5",
+  "reference": "unreviewed Codex-assisted synthetic labels",
+  "selected_ids": [
+    "family-f2b8db1e17d8-demand_pain",
+    "family-f2b8db1e17d8-competition",
+    "family-f2b8db1e17d8-differentiation",
+    "family-f2b8db1e17d8-feasibility",
+    "family-f2b8db1e17d8-risk",
+    "family-f2b8db1e17d8-learning",
+    "family-380782d13e85-learning",
+    "family-b9a82d2dbb5a-risk",
+    "family-d4ca3542366e-feasibility",
+    "family-14c913de1f93-differentiation",
+    "family-8b99299f5124-competition",
+    "family-88adee63444f-demand_pain"
+  ],
+  "models": {
+    "tuned": {
+      "examples": 12,
+      "reference_scored": 6,
+      "reference_abstained": 6,
+      "valid_json": 12,
+      "schema_and_citation_valid": 7,
+      "valid_citation_outputs": 12,
+      "citation_outputs_checked": 12,
+      "reference_supporting_citations": 0,
+      "predicted_citations": 0,
+      "matched_score_pairs": 0,
+      "mae_on_matched_score_pairs": null,
+      "within_one_count_on_all_reference_scored": 0,
+      "correct_abstentions": 6,
+      "invalid_or_wrong_abstention_status": 6,
+      "median_latency_ms": 11232.68,
+      "input_tokens_observed": 5382,
+      "output_tokens_observed": 499,
+      "tokens_measured_outputs": 12,
+      "external_cost_usd": 0,
+      "model_id": "qwen2.5-1.5b-m10-20e456c736820322",
+      "process_peak_sampled_rss_bytes": 502276096,
+      "gpu_peak_allocated_bytes": 1301477888
+    }
+  }
+}

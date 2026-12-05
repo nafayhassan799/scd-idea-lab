@@ -221,6 +221,18 @@ Get-Content tests/smoke_validation_scorers.py -Raw | docker compose @scdCompose 
 
 Use `VALIDATION_KB_URL` and `VALIDATION_TRENDS_URL` only for the permitted internal endpoints or localhost tests. M9 has no published port and needs no external inference. The smoke captures live scores and replays the exact payloads through the existing M11 HTTP application. See the [API and integration proposal](docs/validation-api.md), [scoring rubric](docs/validation-rubrics.md), and [Phase 4 handoff](context.md#phase-4-handoff).
 
+## M10 scoring model and dataset
+
+M10 is a standalone internal scorer. M9 uses the deterministic baseline by default and can opt into M10 after a checksum-verified tuned artifact is available. The current Qwen base is pinned by revision and SHA-256, with local GPU and notebook training commands in the [training guide](docs/model-training.md). Keep base, adapter and merged artifacts outside Git.
+
+Regenerate the 420 synthetic rubric candidates with `python -m jobs.scoring_model.dataset`. The [dataset guide](docs/model-dataset.md) describes the family-disjoint splits and independent student workflow. The [60-case worksheet](data/m10/v1/review.md) hides the proposed answers and is ready for both students.
+
+Add `docker-compose.model.yml` to the Phase 4 Compose files and configure the model token and artifact paths locally. M10 readiness requires the verified artifact and its expected model ID. The [API and fallback guide](docs/scoring-model-api.md) details the disabled-by-default M5 provider, budget approval, and offline runtime. See the [evaluation protocol](docs/model-evaluation.md) and [Phase 5 handoff](context.md#phase-5-handoff) for verification.
+
+## M13 evaluation and post-ingestion drift
+
+Run `python -m jobs.evaluation fixture --output .idea-lab-data/evaluation/fixture` for deterministic local checks. Pass the isolated M6 retrieval report with `--retrieval-report` to verify its ranking and citations. The [evaluation guide](docs/evaluation-api.md), [drift policy](docs/drift.md), [student checklist](docs/student-evaluation.md) and [evaluation Jobs](k8s/evaluation/README.md) describe the full reference workflow and the Phase 7 scheduler boundary.
+
 ## Run services without Docker
 
 With a local Postgres instance, install the development requirements below, then open a separate PowerShell terminal for each API process from the project root. The profiles service applies migrations at startup.

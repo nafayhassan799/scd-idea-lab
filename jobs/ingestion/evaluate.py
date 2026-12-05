@@ -70,6 +70,8 @@ def evaluate(dsn: str, fixture: Path = FIXTURE) -> dict[str, Any]:
     for mode in MODES:
         metrics = []
         latencies = []
+        diversity = []
+        verified = checked = 0
         for item in spec["queries"]:
             started = time.perf_counter()
             _, hits = index.query(SearchRequest(
@@ -77,9 +79,17 @@ def evaluate(dsn: str, fixture: Path = FIXTURE) -> dict[str, Any]:
             ))
             latencies.append((time.perf_counter() - started) * 1000)
             metrics.append(score([names[hit.record_id] for hit in hits], item["relevance"]))
+            diversity.append(len({hit.evidence.source for hit in hits}))
+            for hit in hits:
+                citation = index.evidence(hit.evidence.evidence_id)
+                verified += citation is not None and citation.evidence == hit.evidence
+                checked += 1
         outputs[mode] = {
             **{metric: round(statistics.mean(row[metric] for row in metrics), 6) for metric in metrics[0]},
             "median_latency_ms": round(statistics.median(latencies), 2),
+            "mean_source_diversity": round(statistics.mean(diversity), 4),
+            "citations_checked": checked, "citations_verified": verified,
+            "citation_integrity": verified / checked if checked else None,
         }
     return {
         "fixture_sha256": digest, "model_revision": model.version,

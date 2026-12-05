@@ -1,6 +1,18 @@
 dimension: feasibility
 version: m9-validation-v1
 direction: higher_is_favorable
+evidence_requirements: "Require cited analogues for implementation, declared delivery, dependencies and compute, and the saved time budget."
+confidence_policy: "Use 0–1 as evidence strength. Increase confidence for verified relevant support and lower it for weak, sparse or conflicting evidence."
+counterevidence: "Weigh documented constraints or disagreement about effort. Estimates are provisional and team size does not multiply available hours."
+structured_example:
+  schema_version: "1"
+  dimension: feasibility
+  rubric_version: m9-validation-v1
+  model: synthetic-example-only
+  score: null
+  confidence: null
+  reason: "The supplied material lacks admissible evidence for this dimension."
+  evidence_ids: []
 abstention: "Use an explicit abstention when admissible evidence does not support a rating."
 anchors:
   0:

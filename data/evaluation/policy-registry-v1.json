@@ -1,0 +1,37 @@
+{
+  "registry_version": "m13-policy-registry-v1",
+  "rubrics": {
+    "demand_pain": {
+      "version": "m9-validation-v1",
+      "sha256": "a130237cb1ff1b658fcfc216eddcc2424245d9d36aa4005feab8880e065100ee"
+    },
+    "competition": {
+      "version": "m9-validation-v1",
+      "sha256": "cf6b8157cb612d3ce5f05e6646565359ae69d10c42b046b7e7584e0ba96e2201"
+    },
+    "differentiation": {
+      "version": "m9-validation-v1",
+      "sha256": "8537c790226bd30380fb8f4ec60ec2b96021fc804359f2145cf1c434ae2b3b5a"
+    },
+    "feasibility": {
+      "version": "m9-validation-v1",
+      "sha256": "37eeab14468eaf95e5e87031ee8b1b5628c53d4c4d0fc686db66752bee47c8d7"
+    },
+    "risk": {
+      "version": "m9-validation-v1",
+      "sha256": "aa39633f13194a8c41381aacbeb2975ad34b282d93635e7a2e4e170162cf2756"
+    },
+    "learning": {
+      "version": "m9-validation-v1",
+      "sha256": "cf23b3c79e607172c2c7a53304c2315c09d753929095874c7faf6200148a10fd"
+    }
+  },
+  "scoring_prompt_versions": [
+    "m10-structured-rubric-v1",
+    "m10-structured-rubric-v2"
+  ],
+  "verdict_policy": {
+    "version": "initial-1",
+    "sha256": "6317d1babd9fb6ed9339d9ef4772e1186e0ae496e8e83df45a9dc43cfd95281c"
+  }
+}

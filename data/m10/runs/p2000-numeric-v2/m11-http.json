@@ -1,0 +1,11 @@
+{
+  "http_status": 200,
+  "verdict": "INSUFFICIENT_EVIDENCE",
+  "scores": 6,
+  "evidence_gate": "fail",
+  "scorer": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+  "score": 1.0,
+  "evidence_ids": [
+    "ev-1"
+  ]
+}

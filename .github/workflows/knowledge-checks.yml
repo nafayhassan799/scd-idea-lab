@@ -18,6 +18,8 @@ jobs:
           - {service: ingestion, file: services/kb/Dockerfile, target: ingestion}
           - {service: trends, file: services/trends/Dockerfile}
           - {service: validation, file: services/validation_scorers/Dockerfile}
+          - {service: model, file: services/scoring_model/Dockerfile}
+          - {service: evaluation, file: jobs/evaluation/Dockerfile}
     steps:
       - uses: actions/checkout@v4
       - name: Build assigned image by commit SHA
@@ -74,7 +76,11 @@ jobs:
       - run: python -m unittest discover -s tests -p test_knowledge.py -v
       - run: python -m unittest discover -s tests -p test_trends.py -v
       - run: python -m unittest discover -s tests -p test_validation_scorers.py -v
-      - run: python -m jobs.ingestion.evaluate --gate
+      - run: python -m unittest discover -s tests -p test_scoring_model.py -v
+      - shell: bash
+        run: python -m jobs.ingestion.evaluate --gate | tee /tmp/idea-lab-retrieval.json
+      - run: python -m unittest discover -s tests -p test_evaluation.py -v
+      - run: python -m jobs.evaluation fixture --retrieval-report /tmp/idea-lab-retrieval.json --output /tmp/idea-lab-evaluation
 
   validation-manifests:
     name: M9 Kubernetes manifest validation
@@ -86,3 +92,7 @@ jobs:
           kubectl create namespace idea-validator
           kubectl label namespace idea-validator pod-security.kubernetes.io/enforce=restricted
           kubectl apply --dry-run=server --validate=strict -k k8s/validation
+          kubectl apply --dry-run=server --validate=strict -k k8s/model
+          kubectl apply --dry-run=server --validate=strict -f k8s/model/hosted-policy.yaml
+          kubectl apply --dry-run=server --validate=strict -k k8s/evaluation
+          kubectl apply --dry-run=server --validate=strict -f k8s/evaluation/nightly.yaml -f k8s/evaluation/post-ingestion.yaml
