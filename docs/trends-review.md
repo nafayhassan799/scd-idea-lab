@@ -30,7 +30,23 @@ with httpx2.Client(base_url="http://127.0.0.1:8000", headers=headers) as client:
 '@ | docker exec -i scd-phase2-trends-1 python -
 ```
 
-1. Review representatives across small and large niches. Compare titles, terms and quotes with the niche scope. Select ambiguous or outlier cards from the internal snapshot and record cases that should have a home or another label.
+To sample unresolved assignments from the local state file, run the following command with the same Compose project.
+
+```powershell
+@'
+import json
+import os
+from pathlib import Path
+
+data = json.loads(Path(os.environ["TRENDS_STATE_FILE"]).read_bytes())
+for status in ("ambiguous", "outlier"):
+    cards = [card for card in data["cards"] if card["membership"]["status"] == status]
+    for card in cards[:5]:
+        print(status, card["card_id"], card["name"], card["membership"], card["records"][0]["url"])
+'@ | docker exec -i scd-phase2-trends-1 python -
+```
+
+1. Review representatives across small and large niches. Compare titles, terms and quotes with the niche scope. Sample unresolved assignments and record cases that should have a home or another label.
 2. Select comparable and sparse months. Recount distinct card and record IDs from the pinned M6 export using UTC dates, check current-month handling and verify that npm updates never become publications. Compare the stated explanation with coverage and thresholds.
 3. Use `GET /evidence/{evidence_id}` on M6 and check original quotes, URLs, canonical card IDs and independence groups. Record whether any repeated pain actually has unrelated sources on distinct products. Check abstention messages and document evidence that would change the conclusion.
 4. Run `tests/smoke_trends.py` as shown in the handoff to check all live representative and exposed gap citations mechanically. Save manual findings separately with student and date.

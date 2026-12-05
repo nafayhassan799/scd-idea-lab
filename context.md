@@ -194,13 +194,14 @@ Phase 3 starts with M7 over the accepted cards, source dates, current coverage t
 
 ## Phase 3 handoff
 
-M7 is implemented on `feat/irtaza-niche-trends`. The stack starts from `7b9cc201c66bb777e3bcd0be80493a544b3e4385` on `feat/irtaza-ingestion-rag` because [Phase 2 PR #7](https://github.com/nafayhassan799/scd-idea-lab/pull/7) is still open. [Issue #9](https://github.com/nafayhassan799/scd-idea-lab/issues/9) tracks Phase 3. Git identity is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
+M7 is implemented on `feat/irtaza-niche-trends`. [Phase 3 PR #11](https://github.com/nafayhassan799/scd-idea-lab/pull/11) targets `feat/irtaza-ingestion-rag` at `7b9cc201c66bb777e3bcd0be80493a544b3e4385` while [Phase 2 PR #7](https://github.com/nafayhassan799/scd-idea-lab/pull/7) is open. [Issue #9](https://github.com/nafayhassan799/scd-idea-lab/issues/9) tracks Phase 3. Git identity is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
 
 | Commit | Scope |
 | --- | --- |
 | `125dc6b` | Private revision-checked M6 export, additive update-date storage and replay, knowledge integration tests |
 | `ea79754` | M7 clustering, observed activity, gaps, API, Docker and Kubernetes overlay |
 | `97a51fb` | M7 deterministic fixtures, real-corpus smoke and CI image and integration checks |
+| `6db5f38` | M7 documentation, measured results and student worksheet |
 
 ### Completion and architecture
 
@@ -284,6 +285,17 @@ Ruff, mypy (72 files), and pip check passed. Host discovery ran 78 cases with 58
 ```
 
 The knowledge workflow configures `KB_TEST_DATABASE_URL` for a dedicated `kb_test`, `KB_EVAL_DATABASE_URL` for a dedicated `kb_eval`, and `KB_TEST_REDIS_URL`, and prepares the verified MiniLM artifacts before running `python -m unittest discover -s tests -p test_knowledge.py -v` and `python -m jobs.ingestion.evaluate --gate`. Only point these fixtures at disposable test schemas and databases. The existing application checks run separately in PR CI.
+
+With isolated `kb_test` and `kb_eval` databases available on the local Compose Postgres server, run the same integration checks from PowerShell.
+
+```powershell
+$env:KB_TEST_DATABASE_URL = 'postgresql://kb:' + $scdEnv.KB_POSTGRES_PASSWORD + '@kb-db:5432/kb_test'
+$env:KB_EVAL_DATABASE_URL = 'postgresql://kb:' + $scdEnv.KB_POSTGRES_PASSWORD + '@kb-db:5432/kb_eval'
+$env:KB_TEST_REDIS_URL = 'redis://kb-cache:6379/0'
+$scdMounts = @('-v',"${PWD}/tests:/app/tests:ro",'-v',"${PWD}/contracts:/app/contracts:ro",'-v',"${PWD}/services/kb:/app/services/kb:ro",'-v',"${PWD}/jobs/ingestion:/app/jobs/ingestion:ro")
+docker compose @scdCompose run --rm --no-deps @scdMounts -e KB_TEST_DATABASE_URL -e KB_TEST_REDIS_URL --entrypoint python ingestion -m unittest discover -s tests -p test_knowledge.py -v
+docker compose @scdCompose run --rm --no-deps @scdMounts -e KB_EVAL_DATABASE_URL --entrypoint python ingestion -m jobs.ingestion.evaluate --gate
+```
 
 Coordinate live M3/M8/M13 wiring and namespace policies with Nafay. The query-selected sample and seeded vocabulary remain limitations. A market claim needs better historical coverage and direct reports. Both students still need to author ten retrieval queries independently, reconcile relevance judgments, and inspect cluster coherence, monthly semantics and source evidence. Full Kubernetes deployment and image scanning are pending.
 
