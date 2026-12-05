@@ -154,6 +154,8 @@ class Scoring:
                                   local_output_tokens=total_output,
                                   abstention_code="model_abstained" if checked.score is None else None)
                 except PromptTooLong:
+                    if self.fallback is None:
+                        return abstain("The verified evidence exceeds the scoring context budget.", "context_budget")
                     break
                 except ValueError:
                     continue
