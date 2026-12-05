@@ -10,6 +10,7 @@ from contracts.discussion_approval import (
     DiscussionPlan,
     require_matching_approval,
 )
+from contracts.discussion_ingest import DiscussionIngest, DiscussionIngestResult
 from contracts.scouting import (
     BudgetRequest,
     BudgetStatus,
@@ -17,6 +18,7 @@ from contracts.scouting import (
     GitHubIssue,
     HackerNewsComment,
 )
+from services.orchestrator.repository import Claim, PostgresRuns
 from services.source_api import valid_token
 
 
@@ -76,3 +78,29 @@ async def collect(
             or used.pages_used > used.pages or used.steps_used > used.steps):
         raise ValueError("M5 usage does not match the approved scope.")
     return evidence, used
+
+
+async def collect_and_index(
+    repository: PostgresRuns, claim: Claim, client: httpx2.AsyncClient, *,
+    tools_url: str, kb_url: str, budget_token: str, fetch_token: str, write_token: str,
+) -> tuple[DiscussionIngestResult | None, BudgetStatus] | None:
+    """Use only a persisted, still-leased M3 decision; never authorize a caller's plan."""
+    kb = urlsplit(kb_url)
+    if (kb.scheme != "http" or kb.hostname not in {"kb", "127.0.0.1"} or kb.username or kb.password
+            or kb.path not in {"", "/"} or kb.query or kb.fragment or not valid_token(write_token)
+            or write_token in {budget_token, fetch_token}):
+        raise ValueError("A distinct M6 write credential and internal address are required.")
+    plan = await repository.approved_discussion_plan(claim)
+    if plan is None:
+        return None
+    evidence, usage = await collect(client, tools_url, budget_token, fetch_token, plan, "approve", plan.fingerprint())
+    if await repository.approved_discussion_plan(claim) != plan:
+        raise ValueError("The run lease or approved scope changed during collection.")
+    if not evidence:
+        return None, usage
+    body = DiscussionIngest(plan=plan, approval_hash=plan.fingerprint(), evidence=evidence)
+    response = await client.post(f"{kb_url.rstrip('/')}/internal/discussions",
+                                 headers={"Authorization": f"Bearer {write_token}"},
+                                 json=body.model_dump(mode="json"))
+    response.raise_for_status()
+    return DiscussionIngestResult.model_validate_json(response.content), usage
