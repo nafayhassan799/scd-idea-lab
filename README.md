@@ -2,7 +2,7 @@
 
 CS4032 semester project by Nafay Hassan (24i-3095) and Irtaza Abid (24i-3085).
 
-Idea Lab is the student workspace for registration, profiles, Discover, validation activity, verdicts, evidence challenges, idea history, what-if revisions, and comparison. Validate uses the signed-in student's saved profile and calls M11 using recorded scoring inputs. The portfolio fixture reproduces the assignment's worked example. The thin-evidence fixture demonstrates abstention. Both use synthetic citations.
+Idea Lab is the student workspace for registration, profiles, Discover, validation activity, verdicts, evidence challenges, idea history, what-if revisions, and comparison. Discover and Validate use the signed-in student's saved profile and can run against the indexed corpus when the live services are enabled. The portfolio and thin-evidence fixtures reproduce the assignment's worked verdict and abstention examples with synthetic citations.
 
 ## Run the recorded workflow
 
@@ -112,7 +112,7 @@ The current dashboard covers the signed-in student's recorded Validate runs, inc
 
 ## Live scouting and controlled fetches
 
-M4 collects a bounded sample from Hacker News, GitHub and npm. M5 performs all upstream calls and enforces provider limits, cache policy and run or job budgets. This standalone pipeline produces normalized public records. The Discover and Validate screens continue to use recorded evidence.
+M4 collects a bounded sample from Hacker News, GitHub and npm. M5 performs all upstream calls and enforces provider limits, cache policy and run or job budgets. The normalized public records can be indexed for Discover and Validate.
 
 Use three distinct service credentials with at least 32 characters each. This PowerShell example generates temporary local credentials in the current shell.
 
@@ -165,7 +165,7 @@ The CLI emits JSON on stdout. Use a unique admitted job ID for each scheduled co
 
 ## Knowledge base and ingestion
 
-M6i replays source snapshots into a dedicated PostgreSQL database with pgvector. M6 serves keyword and vector retrieval, hybrid reranking, citation lookup, and source coverage. Redis caches search results by index revision. Discover and Validate continue to use the recorded application workflow.
+M6i replays source snapshots into a dedicated PostgreSQL database with pgvector. M6 serves keyword and vector retrieval, hybrid reranking, citation lookup, and source coverage. Redis caches search results by index revision. M6 supplies the evidence used in live Validate and the M7 analysis used by live Discover.
 
 Set `KB_API_TOKEN` to a separate 32+ character service credential and `KB_POSTGRES_PASSWORD` to a URL-safe local database password. Keep the Phase 1 credentials from the [scouting setup](#live-scouting-and-controlled-fetches). Store local credentials outside the snapshot mount. The example below uses environment variables in the current shell and a project dedicated to the knowledge stack.
 

@@ -58,7 +58,7 @@ async def discover(
     critic: httpx2.AsyncClient,
     fixtures: dict[str, VerdictRequest],
 ) -> tuple[DiscoveryRecord, list[ValidationCandidate]]:
-    response = await ideation.post("/propose", json=draft.model_dump(mode="json"))
+    response = await ideation.post("/propose", json=draft.model_dump(mode="json", include={"niche", "profile"}))
     response.raise_for_status()
     plan = ProposalPlan.model_validate_json(response.content)
     steps = []

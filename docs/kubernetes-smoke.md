@@ -55,4 +55,8 @@ On 2026-12-05, M9 ran behind the internal network policies. A student browser ru
 - An API run declined the search, made no M5 fetch, returned six scoring slots, and replayed to the same verdict.
 - All nine browser tests, fourteen M9 tests and both UI component tests passed locally. The Kubernetes validation overlay passed a strict server-side dry run.
 
-The browser used M9's deterministic rubric backend and the local smoke corpus. Live Discover, live claim review and model inference are follow-up integrations.
+The browser used M9's deterministic rubric backend and the local smoke corpus. Live verdict claim review and tuned model inference are follow-up integrations.
+
+## Live Discover
+
+Orchestrator, Critic, Gateway and UI reached readiness on image tag `9b3e53a69633`. The new policy permits Orchestrator to query M7 over its internal read port. Both a Budgeting request and a general request completed against the same pinned analysis of the nine-card sample corpus, with insufficient gap evidence in both cases. Controlled tests exercise a cited survivor, a supported duplicate rejection, a changed revision, and the persisted scoring request used by the live Validate worker.
