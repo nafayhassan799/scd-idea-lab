@@ -163,7 +163,7 @@ pipeline {
                             running=0
                             for attempt in $(seq 1 90); do
                                 if kubectl --context idea-lab-p7 -n idea-validator get pods -l app=trends -o json | \
-                                  .venv-ci/bin/python -c 'import json,os,sys; p=json.load(sys.stdin); digest=os.environ["TRENDS_REF"].split("@",1)[1]; sys.exit(0 if any(not x["metadata"].get("deletionTimestamp") and any(c.get("imageID", "").endswith(digest) and "running" in c.get("state",{}) for c in x.get("status",{}).get("containerStatuses",[])) for x in p["items"]) else 1)'; then running=1; break; fi
+                                  .venv-ci/bin/python -c 'import json,os,sys; p=json.load(sys.stdin); sys.exit(0 if any(not x["metadata"].get("deletionTimestamp") and any(c.get("name")=="app" and c.get("image")==os.environ["TRENDS_REF"] for c in x["spec"]["containers"]) and any(c.get("name")=="app" and "running" in c.get("state",{}) for c in x.get("status",{}).get("containerStatuses",[])) for x in p["items"]) else 1)'; then running=1; break; fi
                                 sleep 2
                             done
                             test "$running" = 1
@@ -180,8 +180,8 @@ pipeline {
                         fi
                         kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s
                         kubectl --context idea-lab-p7 -n idea-validator get pods -l "app=$name" -o json > "${RESULTS_DIR}/pods-$name.json"
-                        digest=$(sed 's/.*@//' "${RESULTS_DIR}/digest-$name.txt")
-                        .venv-ci/bin/python -c 'import json,sys; p=json.load(open(sys.argv[1])); d=sys.argv[2]; assert p["items"] and all(any(s.get("ready") and s.get("imageID", "").endswith(d) for s in x.get("status",{}).get("containerStatuses",[])) for x in p["items"] if not x["metadata"].get("deletionTimestamp"))' "${RESULTS_DIR}/pods-$name.json" "$digest"
+                        ref=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-$name.txt")
+                        .venv-ci/bin/python -m jobs.delivery.verify_images "${RESULTS_DIR}/pods-$name.json" "$ref" linux amd64
                     done
                     export EVAL_JOB="evaluation-delivery-${BUILD_NUMBER}"
                     export EVAL_IMAGE=$(sed 's|^localhost:15000/|registry:5000/|' ${RESULTS_DIR}/digest-evaluation.txt)
