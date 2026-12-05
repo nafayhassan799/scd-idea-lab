@@ -203,7 +203,9 @@ Only the M7 analytics network connects `trends` to `kb:8000`. M7 uses no host po
 
 ## Live validation scoring
 
-M9 exposes four parallel workers through one internal service. It verifies M6 evidence and the index revision, uses M7 for optional niche context, and returns six scoring slots and an M11-compatible payload. The current backend runs a deterministic rubric baseline. The recorded application remains the browser workflow while live M3 integration is being prepared.
+M9 exposes four parallel workers through one internal service. It verifies M6 evidence and the index revision and returns six scoring slots and an M11-compatible payload. The current backend runs a deterministic rubric baseline.
+
+On the [Kubernetes deployment](k8s/validation/README.md), choose **Live evidence** in Validate. Enter the target audience and one core feature. The orchestrator sends the saved idea and profile to M9, saves the exact inputs sent to M11, and displays the verified citations with the verdict. An optional public npm query pauses for approval. Approval authorizes up to two upstream page attempts and one fetch step. The lookup is traced separately. The scoring workers use evidence that is already indexed and verifiable. Declining skips the external request and continues with live scoring.
 
 Add a distinct 32-character or longer `VALIDATION_API_TOKEN` to the ignored Phase 2 environment file. Keep the existing `KB_API_TOKEN`, `TRENDS_API_TOKEN`, and database credentials. From the repository root, extend the [M7 Compose setup](#niche-analytics) with the following commands.
 
@@ -297,4 +299,4 @@ Validate shows the cache result in Run activity. AgenticOps displays cache hits 
 
 - The [Kubernetes walkthrough](k8s/README.md) deploys the recorded workspace, live scouting and the internal knowledge base. See the [M7 overlay](k8s/trends/README.md) for deploying and refreshing niche analytics.
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
-- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes wiring the orchestrator's approval flow to M5, live Discover and claim review, live scoring, protected GitHub checks, and cluster integration for the data and model workloads.
+- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes the full corpus import, live Discover and claim review, tuned model serving and comparison, protected GitHub checks, and the remaining evaluation and submission evidence.

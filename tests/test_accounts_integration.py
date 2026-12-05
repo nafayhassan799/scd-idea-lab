@@ -28,6 +28,34 @@ DRAFT = {
 
 @skipUnless(GATEWAY, "Requires an isolated accounts Compose stack")
 class AccountsIntegrationTests(TestCase):
+    @skipUnless(getenv("SCD_LIVE_VALIDATION_TEST") == "1", "Requires a live scorer and an indexed corpus")
+    def test_declined_public_search_skips_fetch_and_live_verdict_replays(self):
+        with httpx2.Client(base_url=GATEWAY or "", timeout=30) as client:
+            _, auth = self.create_session(client)
+            client.put("/profile", headers=auth, json=PROFILE).raise_for_status()
+            started = client.post("/validate", headers=auth, json={
+                "title": "Expense tracking for student societies",
+                "idea": "Help student societies track expenses and keep a record of club spending.",
+                "fixture": "live",
+                "live": {
+                    "audience": "student societies", "feature": "expense tracking",
+                    "public_search": "expense tracking",
+                },
+            }).raise_for_status().json()
+            self.assertEqual(started["status"], "waiting_approval")
+            path = f"/runs/{started['run_id']}"
+            client.post(path + "/approve", headers=auth, json={"decision": "decline"}).raise_for_status()
+            run = self.completed_run(client, auth, started["run_id"])
+            self.assertEqual(run["guidance"]["approval"], "decline")
+            self.assertEqual(len(run["result"]["scores"]), 6)
+            self.assertTrue(run["result"]["evidence"])
+            trace = client.get(path + "/trace", headers=auth).raise_for_status().json()
+            tools = [entry["event"]["tool"] for entry in trace["events"]]
+            self.assertIn("M9 POST /validate", tools)
+            self.assertNotIn("POST /fetch", tools)
+            result = client.post(path + "/replay", headers=auth).raise_for_status().json()
+            self.assertTrue(result["matches"])
+
     def test_registered_profile_controls_verdict_and_run_visibility(self):
         with httpx2.Client(base_url=GATEWAY or "", timeout=12) as client:
             self.assertEqual(client.get("/ready").status_code, 200)
