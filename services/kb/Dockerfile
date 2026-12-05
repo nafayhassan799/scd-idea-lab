@@ -18,6 +18,8 @@ COPY --from=model /model /model
 COPY contracts ./contracts
 COPY services/source_api.py ./services/source_api.py
 COPY services/kb ./services/kb
+COPY jobs/ingestion/__init__.py jobs/ingestion/discussion_index.py jobs/ingestion/normalize.py ./jobs/ingestion/
+COPY services/tools/sources.py services/tools/discussions.py services/tools/discussion_allowlist.py ./services/tools/
 ENV KB_MODEL_DIR=/model PYTHONDONTWRITEBYTECODE=1 TOKENIZERS_PARALLELISM=false
 USER 10001
 

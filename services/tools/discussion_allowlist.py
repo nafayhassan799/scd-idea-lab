@@ -14,7 +14,10 @@ TOPIC = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 
 
 def load_reviewed(path: Path) -> frozenset[tuple[str, str, str, str]]:
-    data: Any = json.loads(path.read_text(encoding="utf-8"))
+    return parse_reviewed(json.loads(path.read_text(encoding="utf-8")))
+
+
+def parse_reviewed(data: Any) -> frozenset[tuple[str, str, str, str]]:
     if (not isinstance(data, dict) or data.get("status") != "approved"
             or not isinstance(data.get("reviewed_by"), str) or not data["reviewed_by"].strip()):
         raise ValueError("A reviewer must be recorded for the discussion allow-list.")
