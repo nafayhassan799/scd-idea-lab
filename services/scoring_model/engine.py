@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from jobs.scoring_model.artifacts import base_pin, verify, verify_base
 from jobs.scoring_model.manifest import read_manifest
-from jobs.scoring_model.prompts import PROMPT_VERSION, PROMPT_VERSIONS, PromptTooLong
+from jobs.scoring_model.prompts import PROMPT_VERSION, PROMPT_VERSIONS, fit_messages
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ def identity(manifest: dict) -> str:
 
 
 class LocalEngine:
-    def __init__(self, model: Any, tokenizer: Any, torch: Any, model_id: str, context: int = 1024,
+    def __init__(self, model: Any, tokenizer: Any, torch: Any, model_id: str, context: int = 1536,
                  max_new_tokens: int = 160, prompt_version: str = PROMPT_VERSION):
         self.model, self.tokenizer, self.torch = model, tokenizer, torch
         self.model_id = model_id
@@ -66,7 +66,7 @@ class LocalEngine:
 
     @classmethod
     def load(cls, artifact: Path, base: Path, device: str = "auto", *, use_base: bool = False,
-             context: int = 1024, max_new_tokens: int = 160, cpu_threads: int = 4,
+             context: int = 1536, max_new_tokens: int = 160, cpu_threads: int = 4,
              cpu_dtype: str = "float32") -> "LocalEngine":
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
@@ -115,12 +115,13 @@ class LocalEngine:
 
     def generate(self, messages: list[dict[str, str]], timeout: float) -> Generation:
         started = time.monotonic()
+        prompt = fit_messages(messages, self.tokenizer, self.context - self.max_new_tokens)
         inputs = self.tokenizer.apply_chat_template(
-            messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt",
+            prompt, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt",
         ).to(self.model.device)
         used = int(inputs.input_ids.shape[-1])
         if used + self.max_new_tokens > self.context:
-            raise PromptTooLong("Admissible evidence exceeds the context window.")
+            raise ValueError("Tokenizer returned inconsistent prompt lengths.")
         with self.torch.inference_mode():
             output = self.model.generate(
                 **inputs, max_new_tokens=self.max_new_tokens, max_time=timeout, do_sample=False,
