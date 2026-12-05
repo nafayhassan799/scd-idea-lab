@@ -508,3 +508,6 @@ The separate issue #18 branch is now `d50e7a8`, also included in the dedicated i
 
 
 The integration branch reached `a843465` with synthetic M7 discussion date and origin tests. No live discussion evidence has been collected, and M3 approval integration, reviewed production origin mappings and M11 cohort verification remain pending.
+
+
+On 2026-12-06 PR #23 received an [Irtaza-authorized Codex-assisted request-changes review](https://github.com/nafayhassan799/scd-idea-lab/pull/23#pullrequestreview-6205405511); #24 and #25 remain isolated demonstrations. PR #21 was updated. Integration branch `feat/irtaza-phase7-integration` includes a tokenizer-tested context-budget candidate and separate blank student forms, but two native CUDA attempts were stopped due to C: space and no corrected score was obtained. The M5 production allow-list remains an unapproved proposal; M3 wiring, live collection and M11 cohort checks remain open. See `docs/phase7-progress.md`.
