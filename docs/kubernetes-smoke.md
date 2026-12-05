@@ -35,3 +35,14 @@ On 2026-12-05, the KB and its dedicated Redis and pgvector workloads reached `1/
 - Eleven knowledge tests and the synthetic 20-query retrieval gate passed against disposable pgvector and Redis. The full corpus snapshot (`p2-corpus-v1.jsonl`) still needs to be imported to the shared environment.
 
 One local resource sample showed the KB at 99 MiB and pgvector at 34 MiB during smoke testing.
+
+## M7 niche analytics
+
+On 2026-12-05, the Kubernetes refresh job reached the internal Trends Service before readiness. The refresh used the authenticated M6 export and made the normal Trends Service ready. The `trends-state` PVC bound to a 256 MiB volume. Trends, KB and ingestion used image tag `62d9cdb715a4`.
+
+- For this smoke test, ten new public records from GitHub and npm yielded six accepted cards. With the previous sample, M7 analyzed nine cards and put six into Budgeting and expense tracking.
+- The niche returned insufficient evidence for a trend and for gaps. All five representative citations matched the M6 evidence endpoint, including quote, source URL and provenance.
+- The Trends pod's external TCP connection was blocked. After replacing the pod, M7 loaded the same analysis ID from its PVC and became ready.
+- Twelve M7 tests, fourteen knowledge tests and the fixture retrieval gate passed. The new regressions cover source-outage invalidation without a card reindex.
+
+This run used the local smoke corpus. The complete Phase 2 snapshot still needs to be imported before reviewing real-corpus results on this cluster.

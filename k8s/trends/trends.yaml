@@ -138,7 +138,7 @@ spec:
               command: [python, -m, services.trends.refresh]
               env:
                 - name: TRENDS_URL
-              value: http://trends-refresh:8000
+                  value: http://trends-refresh:8000
                 - name: TRENDS_REFRESH_TOKEN
                   valueFrom:
                     secretKeyRef:
