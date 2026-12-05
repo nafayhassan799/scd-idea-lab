@@ -140,7 +140,7 @@ class Scoring:
                                   output_tokens=generated.output_tokens)
                 except PromptTooLong:
                     if self.fallback is None:
-                        return abstain("The verified evidence exceeds the scoring context budget.", "context_budget")
+                        return abstain("The verified evidence exceeds the scoring context budget.", retries)
                     break
                 except ValueError:
                     continue
