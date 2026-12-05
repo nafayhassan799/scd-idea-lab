@@ -15,7 +15,8 @@ TOPIC = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 
 def load_reviewed(path: Path) -> frozenset[tuple[str, str, str, str]]:
     data: Any = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("reviewed_by"), str) or not data["reviewed_by"].strip():
+    if (not isinstance(data, dict) or data.get("status") != "approved"
+            or not isinstance(data.get("reviewed_by"), str) or not data["reviewed_by"].strip()):
         raise ValueError("A reviewer must be recorded for the discussion allow-list.")
     reviewed_at = datetime.fromisoformat(data["reviewed_at"])
     if reviewed_at.tzinfo is None or not isinstance(data.get("entries"), list) or len(data["entries"]) > 100:

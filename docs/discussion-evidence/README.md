@@ -1,0 +1,7 @@
+﻿# Scheduling source proposal — not authorized for collection
+
+The existing corpus contains the Thunderbird Appointment family at `card_8d750dba58fc6713d6a549cb5b45d70e`, linked to `https://github.com/thunderbird/appointment`. A Codex-assisted read-only review on 2026-12-06 identified GitHub issues #722, #1040 and #905 and Hacker News comment #47786264 as a small, directly related candidate scope. The GitHub API identifies the three issue authors as contributors or members. The Hacker News comment identifies its author as the project head, and GitHub issue #722 has the same public account name.
+
+All four candidates are conservatively assigned the same non-personal origin label. They must not be counted as four independent sources; the project affiliation also needs to be reconciled with the existing product listing's independence ID before M11 evaluation. The HN comment is a project statement, not proof of an independent customer problem. The issue descriptions are public but may contain third-party or personal details, so use only sanitized local evidence and do not send them to a hosted model without separate authorization.
+
+The JSON file is deliberately fail-closed: `reviewed_by` is empty and its status is a proposal. It cannot be used as the configured M5 allow-list. Complete M3 approval, verify exact family and cross-platform origin mappings, and have the designated operator review the scope before activating any production entries. No records have been collected or ingested from these candidates by the new M5 path.

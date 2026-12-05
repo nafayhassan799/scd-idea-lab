@@ -1,0 +1,13 @@
+{
+  "status": "proposal-not-authorized",
+  "reviewed_by": "",
+  "reviewed_at": "2026-12-06T00:00:00+05:00",
+  "family_card_id": "card_8d750dba58fc6713d6a549cb5b45d70e",
+  "family_source": "https://github.com/thunderbird/appointment",
+  "entries": [
+    {"operation": "github_issue", "key": "thunderbird/appointment#722", "topic": "scheduling", "origin": "thunderbird-project-conservative"},
+    {"operation": "github_issue", "key": "thunderbird/appointment#1040", "topic": "scheduling", "origin": "thunderbird-project-conservative"},
+    {"operation": "github_issue", "key": "thunderbird/appointment#905", "topic": "scheduling", "origin": "thunderbird-project-conservative"},
+    {"operation": "hn_comment", "key": "47786264", "topic": "scheduling", "origin": "thunderbird-project-conservative"}
+  ]
+}
