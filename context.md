@@ -19,7 +19,7 @@ Keep the recorded application runnable while replacing data and model fixtures i
 - Branch `feat/irtaza-scouts-tool-layer`, [issue #3](https://github.com/nafayhassan799/scd-idea-lab/issues/3). The authenticated account is `izumi622` with `WRITE` permission. The repository-local author uses Irtaza's supplied name and the GitHub-associated noreply address for the verified account. The earlier global identity was a generic bot.
 - Implementation commits `3dad51007a6366b81ba37bc4d364591f723480b4` (M5), `504b3c9de684ab4b69a6c907a2899739352d56b9` (M4 and Compose), `cbe878df689fb624b5c38cefc1529376baf6e9bc` (tests and smoke), and `1a44b2639ebc727882a3ad77ec1f2cf1e51c88e0` (outage, link and cache handling refinement).
 - The initial checkout confirmed open PRs [#1](https://github.com/nafayhassan799/scd-idea-lab/pull/1) for gateway rate limits and [#2](https://github.com/nafayhassan799/scd-idea-lab/pull/2) for verdict cache. Both are Nafay's branches. Main reported `protected: false` and the rule list was empty when checked on 2026-12-05. Main received no Phase 1 changes. Repository governance remains with Nafay.
-- Phase 1 PR and synchronization status pending publication in this handoff draft. Git commands for resumption are `git status --short --branch`, `git rev-parse HEAD`, and `git ls-remote --heads origin`.
+- [PR #5](https://github.com/nafayhassan799/scd-idea-lab/pull/5) opened from the feature branch to `main`, linked to issue #3 and requested review from `nafayhassan799`. The feature branch tracks `origin/feat/irtaza-scouts-tool-layer`. The initial PR revision `3df0669e44f6d521f2b696e764cd0b9fbef4c06e` was verified with `git ls-remote`. Run `git status --short --branch`, `git rev-parse HEAD` and `git ls-remote --heads origin main feat/irtaza-scouts-tool-layer` for the current sync state. There were no pre-existing uncommitted changes. See the PR's Checks tab for its latest remote verification.
 
 ## C. Implementation status
 
@@ -117,6 +117,8 @@ Executed repository verification in the development environment:
 & .venv/Scripts/python.exe -m pip check
 & .venv/Scripts/python.exe -m unittest discover -s tests -p test_source_services.py -v
 & .venv/Scripts/python.exe -m unittest discover -s tests -v
+docker compose -p scd-phase1-pg -f docker-compose.yml -f tests/compose.postgres.yml up -d --wait --wait-timeout 45 postgres
+docker compose -p scd-phase1-pg -f docker-compose.yml -f tests/compose.postgres.yml port postgres 5432
 docker compose -p scd-phase1-scout -f docker-compose.scouting.yml config --quiet
 docker compose -p scd-phase1-scout -f docker-compose.scouting.yml up --build --wait --wait-timeout 60
 & .venv/Scripts/python.exe -m tests.smoke_scouting --scouts-container scd-phase1-scout-scouts-1
@@ -124,13 +126,14 @@ docker compose -p scd-phase1-scout -f docker-compose.scouting.yml exec -T scouts
 docker stats --no-stream scd-phase1-scout-tools-1 scd-phase1-scout-scouts-1
 ```
 
-- Ruff passed, mypy checked 47 source files and pip found no broken requirements. The focused suite passed all 20 tests, using synthetic responses rather than live network fixtures.
-- In `services/ui`, `npm.cmd ci`, `npm.cmd test` (2 tests), and `npm.cmd run build` passed. npm warned that jsdom and w3c-xmlserializer require a newer patch on Node 24. Browser and final Postgres results are pending.
-- Initial full Python suite before the final outage regression ran 53 tests, passing 40 and skipping 13 because Postgres and gateway test URLs were unset. The final Compose-backed run is pending.
+- Ruff passed, mypy checked 47 source files and pip found no broken requirements. The focused suite passed all 20 tests on the host and in the Python 3.12 image using `docker run --rm --network none --mount "type=bind,source=$PWD,target=/app,readonly" scd-scouts:1a44b26 python -m unittest discover -s tests -p test_source_services.py -v`. Those tests use synthetic responses.
+- Initial full Python suite before the final outage regression ran 53 tests, passing 40 and skipping 13 with no Postgres or gateway test URL. The complete host run later passed all 54 with no skips against disposable Docker Postgres. It used the regression override for a random Postgres loopback port, the documented host API entry points with ports 8100–8107, and test variables `SCD_TEST_DATABASE_URL` and `SCD_TEST_GATEWAY_URL`. The local gateway at port 8102 served the original recorded workflows.
+- In `services/ui`, `npm.cmd ci`, `npm.cmd test` (2 tests), and `npm.cmd run build` passed. npm warned that jsdom and w3c-xmlserializer require a newer patch on Node 24. Playwright `node node_modules/@playwright/test/cli.js test` passed all seven scenarios on installed Chrome 158 against the Vite server at port 8104. The configuration used `SCD_UI_URL` and `SCD_BROWSER_EXECUTABLE`.
 - On 2026-12-05 at 13:09 PKT, the Docker smoke returned HTTP 200 from both health and readiness endpoints and collected two real records each from Hacker News, GitHub and npm, with no source errors. M5 logged six upstream attempts, including the HN robots check, across five fetch steps. Scope `smoke-8f7380c3bc074e6c94415c88e995f158`. Examples were HN `50771191` and `50762625`, GitHub `28782747` and `54828252`, npm `@types/wicg-task-scheduling` and `@math.gl/tasks`. Phase 2 corpus count remains zero.
 - After rebuilding code SHA `1a44b26` and recreating both containers, `python -m tests.smoke_scouting --scouts-container scd-phase1-scout-scouts-1 --query 'workflow scheduling'` also passed at 13:13 PKT. It produced two records per source, using persistent cache for HN and live requests for GitHub and npm. Five fetch steps, two upstream attempts, and no source errors. Scope `smoke-7ee3804573084218988e09b751244a39`.
 - The separately enrolled CLI job returned the same six records, with five traced M5 cache hits and zero upstream attempts. Direct M4 connection to the GitHub API failed DNS. A connection to the numeric address resolved inside M5 failed from M4 with `[Errno 101] Network is unreachable`. This verifies local Compose isolation only.
 - In that bounded run M5 fetch traces ranged from 743 to 1708 ms on upstream work and 6 to 68 ms on cache hits. An idle `docker stats --no-stream` sample showed M5 using 42.21 MiB and M4 45.19 MiB. These are smoke measurements, with no load test or Kubernetes sizing performed.
+- The duplicate full original stack build started with `docker compose -p scd-phase1-regression -f docker-compose.yml -f tests/compose.postgres.yml up --build --wait --wait-timeout 90`. It was stopped during dependency download after the host-run stack passed the Python and browser regressions against Docker Postgres. The isolated local Postgres and Phase 1 services were stopped afterwards. Their test volumes and images were retained.
 
 ## K. Handoff
 
