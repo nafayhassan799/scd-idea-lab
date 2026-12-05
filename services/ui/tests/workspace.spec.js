@@ -15,6 +15,29 @@ async function registerAndSaveProfile(page) {
   await page.getByRole('button', { name: 'Use example' }).click();
 }
 
+test('live validation waits for public search approval and shows verified citations', async ({ page }) => {
+  test.skip(process.env.SCD_LIVE_VALIDATION_TEST !== '1', 'Requires the live services and an indexed corpus');
+  await registerAndSaveProfile(page);
+  await page.getByRole('radio', { name: 'Live evidence' }).check();
+  await page.getByLabel('Idea title').fill('Expense tracking for student societies');
+  await page.getByLabel('Idea description').fill('Help student societies track expenses and keep a clear record of club spending.');
+  await page.getByLabel('Target audience').fill('student societies');
+  await page.getByLabel('Core feature').fill('expense tracking');
+  await page.getByLabel('Public npm search').fill('expense tracking');
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  const activity = page.getByRole('region', { name: 'Run activity' });
+  await expect(page.getByRole('region', { name: 'Budget approval' })).toBeVisible();
+  await expect(activity.getByText('POST /fetch', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approve public search' }).click();
+  const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
+  await expect(verdict).toBeVisible({ timeout: 50_000 });
+  await expect(activity).toContainText('M9 verified');
+  await expect(activity).toContainText('Public search ·');
+  await expect(verdict.getByText('Verified indexed evidence')).toBeVisible();
+  await expect(verdict.getByRole('link', { name: /npm|github|hackernews/i }).first()).toHaveAttribute('href', /^https:/);
+  await expect(verdict.getByRole('button', { name: /challenge/i })).toHaveCount(0);
+});
+
 test('student can validate, apply what-if, compare versions and reopen history', async ({ page }) => {
   await registerAndSaveProfile(page);
   await page.getByRole('button', { name: 'Run validation' }).click();

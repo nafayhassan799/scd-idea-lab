@@ -92,6 +92,12 @@ export function Verdict({
     <PanelHeading title={run.title} detail={`Idea version ${run.version} · Profile version ${run.profile_version}`}
       action={<button className="button secondary compact" onClick={() => compare(run.run_id)}>Compare this version</button>} />
     {run.idea && <details className="submitted-idea"><summary>Read this idea version</summary><p>{run.idea}</p></details>}
+    {run.guidance?.mode === 'live' && result.evidence.length > 0 &&
+      <details className="submitted-idea" open><summary>Verified indexed evidence</summary>
+        <ul>{result.evidence.map((source) => <li key={source.evidence_id}>
+          <a href={source.url} target="_blank" rel="noreferrer">{source.source}</a> · {source.quote}
+        </li>)}</ul>
+      </details>}
     <div className="verdict-strip">
       <div className="verdict-reason"><div className="badge-group"><Badge value={result.verdict} /><Badge value={result.stability} /></div><p>{result.reason}</p></div>
       <div><span>Weighted score</span><strong>{number(result.score)}{result.score != null && <small> / 100</small>}</strong></div>
