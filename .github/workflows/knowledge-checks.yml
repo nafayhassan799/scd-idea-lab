@@ -18,6 +18,7 @@ jobs:
           - {service: scouts, file: services/scouts/Dockerfile}
           - {service: kb, file: services/kb/Dockerfile, target: kb}
           - {service: ingestion, file: services/kb/Dockerfile, target: ingestion}
+          - {service: trends, file: services/trends/Dockerfile}
     steps:
       - uses: actions/checkout@v4
       - name: Build assigned image by commit SHA
@@ -72,4 +73,5 @@ jobs:
       - name: Create dedicated test database
         run: python -c 'import os,psycopg; db=psycopg.connect(os.environ["KB_EVAL_DATABASE_URL"],autocommit=True); db.execute("CREATE DATABASE kb_test")'
       - run: python -m unittest discover -s tests -p test_knowledge.py -v
+      - run: python -m unittest discover -s tests -p test_trends.py -v
       - run: python -m jobs.ingestion.evaluate --gate
