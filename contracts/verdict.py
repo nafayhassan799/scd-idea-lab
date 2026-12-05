@@ -113,6 +113,7 @@ class VerdictRequest(Contract):
     run_id: NonEmpty
     idea_id: NonEmpty
     version: PositiveVersion
+    idea_fingerprint: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     profile: StudentProfile
     evidence: list[EvidenceItem]
     scores: Annotated[list[DimensionResult], Field(min_length=6, max_length=6)]

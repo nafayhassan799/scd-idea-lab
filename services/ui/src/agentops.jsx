@@ -35,6 +35,7 @@ function Metrics({ data }) {
           <div><dt>Declined</dt><dd>{data.budget.declined}</dd></div>
           <div><dt>Waiting</dt><dd>{data.budget.waiting}</dd></div>
         </dl>
+        <p className="subtle">Verdict cache · {data.verdict_cache_hits} hits · {data.verdict_cache_misses} misses</p>
         <h3 className="latency-heading">Measured agent latency</h3>
         {data.latency.length === 0 ? <p className="subtle">No timed calls yet.</p> :
           <div className="table-scroll"><table className="latency-table">
@@ -70,7 +71,8 @@ function Trace({ trace, replay, result, replaying, error, openVerdict }) {
       <tbody>{trace.events.map(({ event, recorded_at: recordedAt }) => <tr key={event.sequence}>
         <td>{recordedAt ? time.format(new Date(recordedAt)) : '—'}</td>
         <td>{agents[event.agent] || event.agent}</td>
-        <td><strong>{event.message}</strong>{event.tool && <small>{event.tool}</small>}</td>
+        <td><strong>{event.message}</strong>{event.tool && <small>{event.tool}</small>}
+          {event.verdict_cache && <small>Verdict cache {event.verdict_cache}</small>}</td>
         <td>{event.duration_ms == null ? '—' : `${number(event.duration_ms)} ms`}</td>
       </tr>)}</tbody>
     </table></div>

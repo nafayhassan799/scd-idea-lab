@@ -611,6 +611,53 @@ class AccountsIntegrationTests(TestCase):
                 [item["run_id"] for item in metrics["recent_runs"]], [paused_id]
             )
 
+    def test_gateway_work_limit_is_per_account_across_sessions(self):
+        with httpx2.Client(base_url=GATEWAY or "", timeout=12) as client:
+            credentials, auth = self.create_session(client)
+            _, other = self.create_session(client)
+            endpoint = f"/runs/{uuid4().hex}/replay"
+            for _ in range(20):
+                self.assertEqual(client.post(endpoint, headers=auth).status_code, 404)
+
+            reconnect = (
+                client.post("/auth/login", json=credentials).raise_for_status().json()
+            )
+            other_session = {"Authorization": f"Bearer {reconnect['access_token']}"}
+            limited = client.post(endpoint, headers=other_session)
+            self.assertEqual(limited.status_code, 429)
+            self.assertGreaterEqual(int(limited.headers["Retry-After"]), 1)
+            self.assertLessEqual(int(limited.headers["Retry-After"]), 60)
+            self.assertEqual(client.get("/runs", headers=auth).status_code, 200)
+            self.assertEqual(client.post(endpoint, headers=other).status_code, 404)
+
+    def test_verdict_cache_reuses_inputs_but_keeps_run_identity_and_trace(self):
+        with httpx2.Client(base_url=GATEWAY or "", timeout=12) as client:
+            _, auth = self.create_session(client)
+            client.put("/profile", headers=auth, json=PROFILE).raise_for_status()
+            first = self.validate(client, auth)
+            second = self.validate(client, auth)
+            self.assertNotEqual(first["run_id"], second["run_id"])
+            self.assertNotEqual(first["idea_id"], second["idea_id"])
+            self.assertEqual(first["result"]["score"], second["result"]["score"])
+            self.assertEqual(second["result"]["run_id"], second["run_id"])
+            self.assertEqual(second["result"]["idea_id"], second["idea_id"])
+            trace = (
+                client.get(f"/runs/{second['run_id']}/trace", headers=auth)
+                .raise_for_status()
+                .json()
+            )
+            self.assertEqual(trace["events"][-1]["event"]["verdict_cache"], "hit")
+            replay = (
+                client.post(f"/runs/{second['run_id']}/replay", headers=auth)
+                .raise_for_status()
+                .json()
+            )
+            self.assertTrue(replay["matches"])
+            metrics = client.get("/metrics", headers=auth).raise_for_status().json()
+            self.assertEqual(
+                (metrics["verdict_cache_hits"], metrics["verdict_cache_misses"]), (1, 1)
+            )
+
     def create_session(self, client):
         credentials = {
             "email": f"scd-{uuid4().hex}@example.com",

@@ -30,6 +30,7 @@ from contracts.validation import (
     RunStatus,
     RunWhatIfContext,
     ValidateInput,
+    VerdictCacheStatus,
 )
 from contracts.verdict import Dimension, VerdictRequest, VerdictResponse
 from services.orchestrator import challenges as claim_review
@@ -89,11 +90,16 @@ async def evaluate_claim(
             duration_ms=(perf_counter() - started) * 1000,
         )
         return
+    try:
+        cache_status = VerdictCacheStatus(response.headers.get("X-Verdict-Cache", ""))
+    except ValueError:
+        cache_status = None
     await repository.finish(
         claim,
         "Verdict ready.",
         result,
         duration_ms=(perf_counter() - started) * 1000,
+        verdict_cache=cache_status,
     )
 
 

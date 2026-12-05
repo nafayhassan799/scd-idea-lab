@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tools
+spec:
+  clusterIP: None
+  selector:
+    app: tools
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tools
+spec:
+  serviceName: tools
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tools
+  template:
+    metadata:
+      labels:
+        app: tools
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: idea-lab/tools:local
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: TOOLS_STATE_DB
+              value: /var/lib/scd-tools/state.sqlite3
+            - name: TOOLS_FETCH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-fetch-credentials
+                  key: token
+            - name: TOOLS_BUDGET_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-budget-credentials
+                  key: token
+            - name: TOOLS_GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-provider-credentials
+                  key: github-token
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/scd-tools
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi

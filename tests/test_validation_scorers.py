@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from contracts.knowledge import SearchHit, SearchResponse
 from contracts.scouting import Scope
-from contracts.trends import AnalyticsState
+from contracts.trends import AnalyticsState, KnowledgeRevision
 from contracts.validation_scoring import (
     BackendDecision,
     RubricTask,
@@ -218,7 +218,7 @@ class RunnerTests(IsolatedAsyncioTestCase):
 class MockKnowledge:
     def __init__(self):
         self.hits = corpus()
-        self.state = AnalyticsState(index_revision=REV, model_revision="fixture-model")
+        self.state = KnowledgeRevision(index_revision=REV, model_revision="fixture-model")
         self.revision_calls = 0
         self.search_calls = 0
         self.unavailable = False
@@ -314,3 +314,11 @@ class ApiTests(TestCase):
         self.assertEqual(len(result.additional_evidence), 6)
         self.assertEqual(result.verdict_request.evidence, [])
         self.assertEqual(evaluate(result.verdict_request, load_rules()).verdict, Decision.INSUFFICIENT)
+
+
+class RevisionCompatibilityTests(TestCase):
+    def test_public_revision_keeps_old_shape_and_analytics_keeps_coverage(self):
+        state = AnalyticsState(index_revision=REV, model_revision="fixture-model", coverage_revision="a" * 64)
+        public = KnowledgeRevision(index_revision=state.index_revision, model_revision=state.model_revision)
+        self.assertEqual(set(public.model_dump()), {"schema_version", "index_revision", "model_revision"})
+        self.assertEqual(state.coverage_revision, "a" * 64)

@@ -3,7 +3,7 @@
 import hashlib
 import os
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest import TestCase, skipUnless
 
 from fastapi.testclient import TestClient
@@ -16,7 +16,7 @@ from contracts.verdict import EvidenceItem
 from jobs.ingestion.evaluate import gate, score
 from jobs.ingestion.index import ingest, totals
 from jobs.ingestion.normalize import canonical_url, chunks, matches_query, normalize
-from services.kb.analytics import export_page
+from services.kb.analytics import export_page, get_state
 from services.kb.database import connect, migrate
 from services.kb.embeddings import MiniLM
 from services.kb.main import create_app
@@ -120,6 +120,24 @@ class KnowledgeIntegrationTests(TestCase):
             db.execute("DROP SCHEMA IF EXISTS knowledge CASCADE")
         migrate(DSN, self.model.version)
         self.index = SearchIndex(DSN, self.model)
+
+    def test_analytics_coverage_changes_without_reindexing(self):
+        old = datetime.now(UTC) - timedelta(days=2)
+        ingest(DSN, self.model, [sample()], "fresh-record", [("github", "fresh", old, None)])
+        stale = export_page(DSN, self.model.version, AnalyticsQuery())
+        self.assertIsNotNone(stale.manifest)
+        self.assertEqual(stale.manifest.coverage[0].status, "stale")
+        recent = datetime.now(UTC) - timedelta(minutes=1)
+        ingest(DSN, self.model, [], "fresh-health", [("github", "fresh", recent, None)])
+        fresh = get_state(DSN, self.model.version)
+        self.assertEqual(fresh.index_revision, stale.index_revision)
+        self.assertNotEqual(fresh.coverage_revision, stale.coverage_revision)
+        ingest(DSN, self.model, [], "outage", [("github", "unavailable", datetime.now(UTC), "source_unavailable")])
+        outage = export_page(DSN, self.model.version, AnalyticsQuery())
+        self.assertEqual(outage.index_revision, fresh.index_revision)
+        self.assertNotEqual(outage.coverage_revision, fresh.coverage_revision)
+        self.assertEqual(get_state(DSN, self.model.version).coverage_revision, outage.coverage_revision)
+        self.assertEqual(outage.manifest.coverage[0].status, "unavailable")
 
     def test_cross_platform_links_merge_cards_preserve_alias_and_independent_text(self):
         a = sample("github", "11")
@@ -282,3 +300,18 @@ class KnowledgeIntegrationTests(TestCase):
             self.assertNotEqual(refreshed["index_revision"], first["index_revision"])
             self.assertFalse(refreshed["cache_hit"])
             self.assertEqual(api.get("/metrics", headers=auth).json()["retrieval"]["cache_hits"], 1)
+
+    def test_redis_outage_keeps_search_ready(self):
+        ingest(DSN, self.model, [sample()], "fixture")
+        redis = Redis(host="127.0.0.1", port=1, socket_connect_timeout=0.1, socket_timeout=0.1)
+        self.addCleanup(redis.close)
+        with TestClient(create_app(self.index, cache=redis, token=TOKEN)) as api:
+            self.assertEqual(api.get("/ready").status_code, 200)
+            auth = {"Authorization": f"Bearer {TOKEN}"}
+            reply = api.post("/search", headers=auth, json={
+                "scope": SCOPE.model_dump(), "query": "track household expenses",
+            })
+            self.assertEqual(reply.status_code, 200)
+            self.assertTrue(reply.json()["hits"])
+            self.assertFalse(reply.json()["cache_hit"])
+            self.assertEqual(api.get("/metrics", headers=auth).json()["retrieval"]["cache_errors"], 1)

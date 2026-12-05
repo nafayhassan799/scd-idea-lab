@@ -3,6 +3,17 @@ kind: Service
 metadata:
   name: trends
 spec:
+  selector:
+    app: trends
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trends-refresh
+spec:
   publishNotReadyAddresses: true
   selector:
     app: trends
@@ -127,7 +138,7 @@ spec:
               command: [python, -m, services.trends.refresh]
               env:
                 - name: TRENDS_URL
-                  value: http://trends:8000
+                  value: http://trends-refresh:8000
                 - name: TRENDS_REFRESH_TOKEN
                   valueFrom:
                     secretKeyRef:

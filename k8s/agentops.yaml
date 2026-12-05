@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentops
+spec:
+  selector:
+    app: agentops
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentops
+  labels:
+    runtime: api
+    database: postgres
+spec:
+  selector:
+    matchLabels:
+      app: agentops
+  template:
+    metadata:
+      labels:
+        app: agentops
+    spec:
+      containers:
+        - name: app
+          image: idea-lab/agentops:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: VERDICT_API_URL
+              value: http://verdict:8000
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database-credentials
+                  key: password
+          envFrom:
+            - configMapRef:
+                name: database-client

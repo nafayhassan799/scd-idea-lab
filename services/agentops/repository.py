@@ -130,7 +130,9 @@ class OperationalReads:
             spend = await (
                 await connection.execute(
                     "SELECT COALESCE(sum((e.event->>'spend_usd')::numeric), 0) AS actual_usd, "
-                    "COALESCE(sum((e.event->'recorded_usage'->>'cost_cents')::integer), 0) AS recorded_cents "
+                    "COALESCE(sum((e.event->'recorded_usage'->>'cost_cents')::integer), 0) AS recorded_cents, "
+                    "count(*) FILTER (WHERE e.event->>'verdict_cache' = 'hit') AS cache_hits, "
+                    "count(*) FILTER (WHERE e.event->>'verdict_cache' = 'miss') AS cache_misses "
                     "FROM validation_run_events e JOIN validation_runs r ON e.run_id = r.id WHERE r.owner_id = %s",
                     (owner,),
                 )
@@ -161,7 +163,11 @@ class OperationalReads:
                 "run_counts": {row["status"]: row["total"] for row in statuses},
                 "verdict_counts": {row["verdict"]: row["total"] for row in verdicts},
                 "budget": budget,
-                "spend": spend,
+                "spend": {key: spend[key] for key in ("actual_usd", "recorded_cents")}
+                if spend
+                else None,
+                "verdict_cache_hits": spend["cache_hits"] if spend else 0,
+                "verdict_cache_misses": spend["cache_misses"] if spend else 0,
                 "latency": latency,
                 "recent_runs": list(map(observed, recent)),
             }

@@ -5,7 +5,7 @@ M7 listens on `http://trends:8000` inside the analytics network. It reads only M
 | Endpoint | Access | Response |
 | --- | --- | --- |
 | `GET /health` | Internal network | Liveness |
-| `GET /ready` | Internal network | 200 when an analysis matches the current M6 index revision and model, otherwise 503 |
+| `GET /ready` | Internal network | 200 when an analysis matches the current M6 index, model and source coverage, otherwise 503 |
 | `GET /niches` | `TRENDS_API_TOKEN` | Named niches, counts, terms, optional profile matches, and `next_offset` |
 | `GET /niches/{niche_id}` | `TRENDS_API_TOKEN` | Niche fields and up to five representative cards with original M6 citations |
 | `GET /niches/{niche_id}/trends` | `TRENDS_API_TOKEN` | UTC monthly activity, source coverage, missing-date counts, and comparison |
@@ -32,7 +32,7 @@ Dates are first-of-month in UTC, with an inclusive start and exclusive end. The 
 
 Profile matches use whole tokens from the niche label and representative terms. Matching input phrases appear as `profile_matches`. Ranking is by the number of matching phrases, then unique card count, then niche ID. Send only operational skills and interest terms. M9 owns feasibility and scoring.
 
-Refresh admits one request at a time, reads at most 6,000 memberships by default and uses a 90-second analysis budget. `TRENDS_MAX_RECORDS` accepts 1–20,000. The tool verifies the revision after export and retries one revision change before returning 409. Snapshot replacement is atomic. An unready or superseded snapshot returns 503, and an explicitly outdated `analysis_id` returns 409 when a current snapshot exists. Restart the read sequence after a 409. After a 503 wait for an entitled operator or scheduled job to refresh. Caller errors use 401 for credentials, 404 for unknown niches and 422 for invalid inputs. The scheduled job can run `python -m services.trends.refresh` with `TRENDS_URL=http://trends:8000` and the refresh token. Trigger it after a successful ingestion as well as on the daily schedule. An optional UTC `as_of` bounds dated observations in the current corpus. It does not reconstruct the corpus or source availability at a past date.
+Refresh admits one request at a time, reads at most 6,000 memberships by default and uses a 90-second analysis budget. `TRENDS_MAX_RECORDS` accepts 1–20,000. Snapshot replacement is atomic. A change to the index, model or source coverage during export triggers one retry. Reads return 409 when the saved snapshot or requested analysis ID is out of date. Readiness returns 503 until a current snapshot is available. A source can become stale or unavailable without changing indexed cards. Trigger the refresh job after ingestion as well as on the daily schedule. On Kubernetes the job uses `TRENDS_URL=http://trends-refresh:8000`. An optional UTC `as_of` bounds observations in the current corpus.
 
 ## Interpreting results
 

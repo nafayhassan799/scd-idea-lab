@@ -136,3 +136,12 @@ test('AgenticOps shows the real run trace and replays its saved verdict', async 
   await trace.getByRole('button', { name: 'Open verdict', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Verdict', exact: true })).toBeVisible();
 });
+
+test('an identical validation shows its verdict cache hit', async ({ page }) => {
+  await registerAndSaveProfile(page);
+  const activity = page.getByRole('region', { name: 'Run activity' });
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  await expect(activity.getByText('Verdict cache miss', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  await expect(activity.getByText('Verdict cache hit', { exact: true })).toBeVisible();
+});

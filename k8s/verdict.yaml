@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: verdict
+spec:
+  selector:
+    app: verdict
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: verdict
+  labels:
+    runtime: api
+spec:
+  selector:
+    matchLabels:
+      app: verdict
+  template:
+    metadata:
+      labels:
+        app: verdict
+    spec:
+      containers:
+        - name: app
+          image: idea-lab/verdict:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: VERDICT_CACHE_REDIS_URL
+              value: redis://redis:6379/0
+            - name: VERDICT_RULES_PATH
+              value: /etc/idea-lab/verdict-rules.json
+          volumeMounts:
+            - name: rules
+              mountPath: /etc/idea-lab
+              readOnly: true
+      volumes:
+        - name: rules
+          configMap:
+            name: verdict-rules

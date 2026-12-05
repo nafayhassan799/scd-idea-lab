@@ -9,6 +9,7 @@ from contracts.scouting import Versioned
 from contracts.trends import (
     AnalyticsManifest,
     Assignment,
+    CoverageRevision,
     GapCitation,
     GapKind,
     Revision,
@@ -17,7 +18,7 @@ from contracts.trends import (
 from contracts.verdict import Contract
 
 TAXONOMY_VERSION = "idea-lab-niches-v1"
-ANALYSIS_VERSION = "seeded-niches-and-observed-activity-v1"
+ANALYSIS_VERSION = "seeded-niches-and-observed-activity-v2"
 
 
 class Settings(Contract):
@@ -76,6 +77,7 @@ class Signals(Contract):
 class Snapshot(Versioned):
     index_revision: Revision
     model_revision: str
+    coverage_revision: CoverageRevision | None = None
     analysis_id: str
     analysis_version: str
     taxonomy_version: str

@@ -68,7 +68,10 @@ class AnalyticsClient:
                 page = AnalyticsPage.model_validate_json(self._get("/analytics/records", params, min(remaining, 10)))
             except ValidationError as exc:
                 raise UpstreamUnavailable("Invalid analytics page.") from exc
-            observed = AnalyticsState(index_revision=page.index_revision, model_revision=page.model_revision)
+            observed = AnalyticsState(
+                index_revision=page.index_revision, model_revision=page.model_revision,
+                coverage_revision=page.coverage_revision,
+            )
             if state is None:
                 state, manifest = observed, page.manifest
                 if manifest is None or manifest.records > max_records:

@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: profiles
+spec:
+  selector:
+    app: profiles
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profiles
+  labels:
+    runtime: api
+    database: postgres
+spec:
+  selector:
+    matchLabels:
+      app: profiles
+  template:
+    metadata:
+      labels:
+        app: profiles
+    spec:
+      containers:
+        - name: app
+          image: idea-lab/profiles:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database-credentials
+                  key: password
+          envFrom:
+            - configMapRef:
+                name: database-client

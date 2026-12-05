@@ -69,6 +69,8 @@ class MetricsDashboard(Contract):
     verdict_counts: dict[Decision, Count]
     budget: BudgetMetrics
     spend: SpendMetrics
+    verdict_cache_hits: Count = 0
+    verdict_cache_misses: Count = 0
     latency: list[AgentLatency]
     recent_runs: list[ObservedRun]
 

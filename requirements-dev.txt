@@ -1,4 +1,5 @@
 -r services/verdict/requirements.txt
+-r requirements-redis.txt
 -r services/profiles/requirements.txt
 -r services/scouts/requirements.txt
 -r services/kb/requirements.txt
