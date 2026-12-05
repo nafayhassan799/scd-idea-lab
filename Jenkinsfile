@@ -156,6 +156,28 @@ pipeline {
                 sh '''set -eu
                     for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do
                         name=${workload#*/}
+                        if [ "$name" = trends ]; then
+                            # M7 readiness depends on a revision-matched refresh, but its
+                            # refresh Service can reach a running pod before it is ready.
+                            export TRENDS_REF=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-trends.txt")
+                            running=0
+                            for attempt in $(seq 1 90); do
+                                if kubectl --context idea-lab-p7 -n idea-validator get pods -l app=trends -o json | \
+                                  .venv-ci/bin/python -c 'import json,os,sys; p=json.load(sys.stdin); sys.exit(0 if any(not x["metadata"].get("deletionTimestamp") and any(c.get("image")==os.environ["TRENDS_REF"] and "running" in c.get("state",{}) for c in x.get("status",{}).get("containerStatuses",[])) for x in p["items"]) else 1)'; then running=1; break; fi
+                                sleep 2
+                            done
+                            test "$running" = 1
+                            kubectl --context idea-lab-p7 -n idea-validator get cronjob trends-refresh -o json > "${RESULTS_DIR}/before-trends-cronjob.json"
+                            kubectl --context idea-lab-p7 -n idea-validator set image cronjob/trends-refresh "refresh=$TRENDS_REF"
+                            printf '%s\\n' changed > "${RESULTS_DIR}/changed-trends-cronjob.txt"
+                            refresh_job="trends-delivery-${BUILD_NUMBER}"
+                            kubectl --context idea-lab-p7 -n idea-validator create job "$refresh_job" --from=cronjob/trends-refresh
+                            kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$refresh_job" --timeout=180s || {
+                                kubectl --context idea-lab-p7 -n idea-validator logs "job/$refresh_job" > "${RESULTS_DIR}/trends-refresh.log" 2>&1 || true
+                                exit 1
+                            }
+                            kubectl --context idea-lab-p7 -n idea-validator logs "job/$refresh_job" > "${RESULTS_DIR}/trends-refresh.log"
+                        fi
                         kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s
                         kubectl --context idea-lab-p7 -n idea-validator get pods -l "app=$name" -o json > "${RESULTS_DIR}/pods-$name.json"
                         digest=$(sed 's/.*@//' "${RESULTS_DIR}/digest-$name.txt")
@@ -179,6 +201,10 @@ pipeline {
                         kubectl --context idea-lab-p7 -n idea-validator rollout undo "$workload" || echo "Rollback failed: $workload"
                         kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s || echo "Rollback not ready: $workload"
                     done > ${RESULTS_DIR}/rollback.log 2>&1
+                fi
+                if [ -s ${RESULTS_DIR}/changed-trends-cronjob.txt ]; then
+                    previous=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"] if c["name"]=="refresh"))' "${RESULTS_DIR}/before-trends-cronjob.json")
+                    kubectl --context idea-lab-p7 -n idea-validator set image cronjob/trends-refresh "refresh=$previous" >> ${RESULTS_DIR}/rollback.log 2>&1 || echo 'CronJob rollback failed' >> ${RESULTS_DIR}/rollback.log
                 fi
             ''' } }
         }

@@ -38,6 +38,24 @@ patches:
         name: trends-refresh
       spec:
         suspend: true
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: model
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                resources:
+                  requests: {cpu: 500m, memory: 3Gi}
+                  limits: {cpu: "2", memory: 4Gi}
+                volumeMounts:
+                  - {name: temp, mountPath: /tmp}
+            volumes:
+              - name: temp
+                emptyDir: {sizeLimit: 256Mi}
 images:
   - name: pgvector/pgvector
     newName: registry:5000/idea-lab/pgvector
