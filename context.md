@@ -303,12 +303,13 @@ For Phase 4, agree with Nafay on the four-scorer-to-six-dimension mapping and th
 
 ## Phase 4 handoff
 
-Irtaza Abid (24i-3085), GitHub `izumi622`, reviewed Nafay's open draft PRs and implemented M9 on `feat/irtaza-validation-scorers`. The parent is verified Phase 3 head `089c5a29ab28d0741173228ba9eb07d6d9ba5131` on `feat/irtaza-niche-trends` while [PR #11](https://github.com/nafayhassan799/scd-idea-lab/pull/11) is open. [Issue #12](https://github.com/nafayhassan799/scd-idea-lab/issues/12) tracks M9. The repo-local Git author is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
+Irtaza Abid (24i-3085), GitHub `izumi622`, reviewed Nafay's open draft PRs and implemented M9 on `feat/irtaza-validation-scorers`. [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) targets verified Phase 3 head `089c5a29ab28d0741173228ba9eb07d6d9ba5131` on `feat/irtaza-niche-trends` while [PR #11](https://github.com/nafayhassan799/scd-idea-lab/pull/11) is open. [Issue #12](https://github.com/nafayhassan799/scd-idea-lab/issues/12) tracks M9. The repo-local Git author is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
 
 | Commit | Phase 4 scope |
 | --- | --- |
 | `db3cb47` | M6 read-version endpoint, verified evidence acquisition, four parallel workers, versioned backend interface, M9 API and M11 adapter |
 | `c9f8e96` | Pinned M9 Docker image, internal Compose and Kubernetes overlay, service and contract tests, real-corpus smoke and CI image matrix |
+| `1c32782` | Rubric and integration documents, verified peer reviews and smoke, strict server-side Kubernetes validation in CI |
 
 ### Nafay's AI-assisted reviews
 
