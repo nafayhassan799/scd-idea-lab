@@ -295,5 +295,6 @@ The service reads [the initial rules](config/verdict-rules.json) at startup. Set
 
 ## Handoff and remaining integration
 
+- [Phase 7 Jenkins setup](docs/jenkins-setup.md) and [verification progress](docs/phase7-progress.md) describe the local trusted agent, the successful nightly evaluation, and the remaining delivery and cluster work.
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
 - The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes live Discover and claim review, live scoring, the orchestrator's consumption of M5 budgets, and cluster deployment.
