@@ -107,10 +107,19 @@ class PublicTransport:
         self.capacity = BoundedSemaphore(8)
 
     def get(self, url: str, host: str, headers: dict[str, str], timeout: float) -> Reply:
+        return self._submit("GET", url, host, headers, timeout)
+
+    def post_json(self, url: str, host: str, headers: dict[str, str], timeout: float, body: bytes) -> Reply:
+        if len(body) > 24_576:
+            raise SourceFailure("invalid_request")
+        return self._submit("POST", url, host, headers, timeout, body)
+
+    def _submit(self, method: str, url: str, host: str, headers: dict[str, str], timeout: float,
+                body: bytes | None = None) -> Reply:
         target = check_target(url, host)
         if not self.capacity.acquire(blocking=False):
             raise SourceFailure("source_unavailable")
-        future = self.executor.submit(self._get, target, host, headers, time.monotonic() + timeout)
+        future = self.executor.submit(self._request, method, target, host, headers, time.monotonic() + timeout, body)
         future.add_done_callback(self._release)
         try:
             return future.result(timeout=timeout)
@@ -123,7 +132,8 @@ class PublicTransport:
     def _release(self, _: Future[Reply]) -> None:
         self.capacity.release()
 
-    def _get(self, target: SplitResult, host: str, headers: dict[str, str], deadline: float) -> Reply:
+    def _request(self, method: str, target: SplitResult, host: str, headers: dict[str, str], deadline: float,
+                 body: bytes | None) -> Reply:
         address = resolve_public(host)
         timeout = deadline - time.monotonic()
         if timeout <= 0:
@@ -134,15 +144,16 @@ class PublicTransport:
         timer.start()
         path = target.path + ("?" + target.query if target.query else "")
         try:
-            connection.request("GET", path, headers=headers)
+            connection.request(method, path, body=body, headers=headers)
             reply = connection.getresponse()
             fields = {key.lower(): value for key, value in reply.getheaders()}
             if reply.status != 200:
                 return Reply(reply.status, fields, b"")
             if fields.get("content-encoding", "identity").lower() != "identity":
                 raise SourceFailure("invalid_upstream")
-            data = reply.read(MAX_BODY + 1)
-            if len(data) > MAX_BODY:
+            maximum = 65_536 if method == "POST" else MAX_BODY
+            data = reply.read(maximum + 1)
+            if len(data) > maximum:
                 raise SourceFailure("invalid_upstream")
             return Reply(reply.status, fields, data)
         finally:

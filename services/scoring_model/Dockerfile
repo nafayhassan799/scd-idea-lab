@@ -1,0 +1,27 @@
+FROM python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db AS build
+WORKDIR /build
+COPY services/verdict/requirements.txt ./services/verdict/requirements.txt
+COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
+COPY services/scoring_model/requirements.txt ./services/scoring_model/requirements.txt
+RUN python -m venv /opt/m10 \
+    && /opt/m10/bin/pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu \
+    && /opt/m10/bin/pip install --no-cache-dir -r services/scouts/requirements.txt -r services/scoring_model/requirements.txt \
+    && /opt/m10/bin/pip check
+
+FROM python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
+WORKDIR /app
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+COPY --from=build /opt/m10 /opt/m10
+COPY contracts ./contracts
+COPY services/source_api.py ./services/source_api.py
+COPY services/scoring_model ./services/scoring_model
+COPY jobs/scoring_model/__init__.py jobs/scoring_model/artifacts.py jobs/scoring_model/manifest.py \
+     jobs/scoring_model/prompts.py ./jobs/scoring_model/
+COPY data/m10/base-model.json ./data/m10/base-model.json
+COPY rubrics/m9 ./rubrics/m9
+ENV PATH=/opt/m10/bin:$PATH PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MODEL_DEVICE=cpu
+USER 10001
+EXPOSE 8000
+HEALTHCHECK --interval=5s --timeout=4s --start-period=30s \
+  CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=4)"
+CMD ["python", "-m", "uvicorn", "services.scoring_model.main:app", "--host", "0.0.0.0", "--port", "8000", "--limit-concurrency", "24"]

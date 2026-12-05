@@ -13,7 +13,6 @@ from uuid import uuid4
 import httpx2
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from contracts.validation_scoring import (
     CompetitionRequest,
@@ -31,9 +30,10 @@ from contracts.validation_scoring import (
     WorkerResult,
     verdict_payload,
 )
-from contracts.verdict import Abstention
+from contracts.verdict import Abstention, ScoredDimension
 from services.source_api import (
     ERROR_RESPONSES,
+    BoundedBody,
     Credential,
     SourceFailure,
     add_error_handlers,
@@ -53,41 +53,14 @@ from services.validation_scorers.model import (
     DeterministicRubric,
     ScoringBackend,
 )
+from services.validation_scorers.remote_model import M10Backend, internal_model_url
 from services.validation_scorers.runner import Runner, context
 
-MAX_BODY = 128 * 1024
 MAX_CONCURRENT_VALIDATIONS = 6
 RESULTS: dict[Worker, type[DemandResult | CompetitionResult | FeasibilityResult | RiskResult]] = {
     "demand": DemandResult, "competition": CompetitionResult,
     "feasibility": FeasibilityResult, "risk": RiskResult,
 }
-
-
-class BoundedBody:
-    def __init__(self, app: ASGIApp):
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST":
-            await self.app(scope, receive, send)
-            return
-        buffer = bytearray()
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            buffer.extend(message.get("body", b""))
-            if len(buffer) > MAX_BODY:
-                await JSONResponse({"schema_version": "1", "code": "request_too_large"}, 413)(scope, receive, send)
-                return
-            if not message.get("more_body"):
-                break
-
-        async def replay() -> Message:
-            # FastAPI reads the reconstructed request as a single ASGI message.
-            return {"type": "http.request", "body": bytes(buffer), "more_body": False}
-
-        await self.app(scope, replay, send)
 
 
 def client(url: str, token: str) -> httpx2.AsyncClient:
@@ -106,9 +79,30 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
+        active_runner = worker_runner
         if not valid_token(access):
             raise ValueError("Provide the M9 API credential.")
         async with AsyncExitStack() as resources:
+            mode = os.getenv("VALIDATION_BACKEND", "deterministic")
+            if runner is None and backend is None and mode == "m10":
+                secret = os.getenv("MODEL_API_TOKEN", "")
+                if not valid_token(secret) or secret == access:
+                    raise ValueError("M9 requires a distinct M10 service token.")
+                timeout = float(os.getenv("VALIDATION_MODEL_WORKER_SECONDS", "55"))
+                if not 5 <= timeout <= 120:
+                    raise ValueError("M10 worker deadline must be between 5 and 120 seconds.")
+                http = await resources.enter_async_context(httpx2.AsyncClient(
+                    base_url=internal_model_url(os.getenv("VALIDATION_MODEL_URL", "http://model:8000")),
+                    headers={"Authorization": "Bearer " + secret}, timeout=timeout,
+                    trust_env=False, follow_redirects=False, limits=httpx2.Limits(max_connections=12),
+                ))
+                active_runner = Runner(M10Backend(
+                    http, os.getenv("MODEL_DEPLOYMENT_ID", "m10-service-v1"), os.environ["MODEL_EXPECTED_ID"],
+                    os.getenv("VALIDATION_ALLOW_HOSTED_MODEL", "0") == "1",
+                ), timeout=timeout)
+            elif runner is None and backend is None and mode != "deterministic":
+                raise ValueError("Unrecognized validation backend.")
+            application.state.runner = active_runner
             runtime = reader
             if runtime is None:
                 kb_secret = os.getenv("KB_API_TOKEN", "")
@@ -158,7 +152,7 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
         return {"status": "ready"}
 
     def trace(request: ValidationRequest, data: Observation, worker: str, latency: int,
-              status: str, abstentions: int = 0) -> None:
+              status: str, abstentions: int = 0, models: list[str] | None = None) -> None:
         metadata = data.coverage()
         counters.update({
             f"{worker}_calls": 1, f"{worker}_latency_ms": latency,
@@ -171,7 +165,8 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
             "tool": "m6_m7_evidence" if worker == "evidence" else "evaluate_rubric",
             "idea_version": request.idea.version, "profile_version": request.profile.version,
             "index_revision": data.state.index_revision if data.state else None,
-            "model": worker_runner.backend.version if worker != "evidence" else None,
+            "scoring_backend": app.state.runner.backend.version if worker != "evidence" else None,
+            "models": models or [],
             "rubric_version": RUBRIC_VERSION, "status": status, "latency_ms": latency,
             "evidence_count": len(data.hits), "independent_sources": metadata.independent_sources,
             "retrieval_calls": data.searches if worker == "evidence" else 0,
@@ -199,16 +194,17 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
                 trace(request, evidence, "evidence", round((time.monotonic() - started) * 1000), status)
             counters.update({"retrieval_calls": evidence.searches, "citation_checks": evidence.checks,
                              "evidence_retries": evidence.retries})
-            values = context(request, evidence, worker_runner.backend.version, timestamp.date())
+            runtime: Runner = app.state.runner
+            values = context(request, evidence, runtime.backend.version, timestamp.date())
             verified = [item.evidence for item in evidence.hits]
             if worker:
-                outcome = await worker_runner.run_worker(worker, request, evidence, timestamp.date())
+                outcome = await runtime.run_worker(worker, request, evidence, timestamp.date())
                 record_outcome(request, evidence, outcome)
                 return WorkerResponse(
                     **values, observed_at=timestamp, evidence=verified, coverage=evidence.coverage(),
                     result=RESULTS[worker].model_validate(outcome.model_dump()),
                 )
-            workers = await worker_runner.run(request, evidence, timestamp.date())
+            workers = await runtime.run(request, evidence, timestamp.date())
             for outcome in workers:
                 record_outcome(request, evidence, outcome)
             verdict = verdict_payload(request.scope, request.idea, request.profile, verified, workers)
@@ -220,7 +216,8 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
 
     def record_outcome(request: ValidationRequest, data: Observation, result: WorkerResult) -> None:
         trace(request, data, result.worker, result.latency_ms, result.status,
-              sum(isinstance(item, Abstention) for item in result.scores))
+              sum(isinstance(item, Abstention) for item in result.scores),
+              sorted({item.model for item in result.scores if isinstance(item, ScoredDimension)}))
 
     @app.post("/validate", dependencies=[Depends(authenticate)], responses=ERROR_RESPONSES)
     async def validate(request: ValidationRequest) -> ValidationResponse:
@@ -251,7 +248,7 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
 
     @app.get("/metrics", dependencies=[Depends(authenticate)], responses=ERROR_RESPONSES)
     def metrics() -> dict[str, str | dict[str, int]]:
-        return {"schema_version": "1", "backend": worker_runner.backend.version,
+        return {"schema_version": "1", "backend": app.state.runner.backend.version,
                 "rubric_version": RUBRIC_VERSION, "totals": dict(counters)}
 
     return app
