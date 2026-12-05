@@ -499,3 +499,6 @@ The live browser test passed with deterministic M9 and verified citations. An is
 
 
 The diagnostic M10 image was scanned and deployed manually after delivery build 8. An isolated browser retest identified four `no_admissible_evidence` and two `context_budget` abstentions; it still failed the real-score assertion. No hosted inference was used. C: had about 11.75 GiB free and D: 22.60 GiB at the last check; do not start broad image builds without checking space. PR #16, #19 and #21 checks passed at the heads recorded in the progress log. Issue #18 remains unfinished.
+
+
+Issue #18 source-layer groundwork is on `feat/irtaza-evidence-coverage` at `a95076d`; its fail-closed allow-list and budget tests pass, but it is not wired to M3, M6, M7 or live collection. Docker's existing C: disk file measured 49.18 GiB while D: had 22.60 GiB free; the source workspace remains on D:. See the progress log.
