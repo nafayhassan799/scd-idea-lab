@@ -1,6 +1,6 @@
 # Internal knowledge API v1
 
-M6 runs on internal service `kb:8000` in Compose and Kubernetes. `GET /health` reports process liveness. `GET /ready` checks the loaded model's index in Postgres. The remaining routes require `Authorization: Bearer <KB_API_TOKEN>`. The [Pydantic contract](../contracts/knowledge.py) and OpenAPI define request bounds and field types.
+M6 runs on internal service `kb:8000` in Compose and Kubernetes. `GET /health` reports process liveness. `GET /ready` checks the loaded model's index in Postgres. Search, evidence, cards and metrics require `Authorization: Bearer <KB_API_TOKEN>`. The analytics endpoints use a separate credential. The [Pydantic contract](../contracts/knowledge.py) and OpenAPI define request bounds and field types.
 
 ## Search and citations
 
@@ -38,5 +38,11 @@ PostgreSQL full text search builds an English `tsvector` from the recorded name 
 Redis TTL defaults to 300 seconds. The key covers the folded query, normalized filters, limit, mode, database generation and revision, model variant and retrieval version. A commit that changes indexed data advances the revision. Search reads revision and candidates in an MVCC snapshot and stores results under the revision used. Each response carries its own scope and timestamp, including on cache hits. Search stays ready during a Redis outage and queries Postgres directly. The `cache_errors` metric records affected searches.
 
 `GET /metrics` reports source and tag coverage, last successful ingestion, source observations, index revision, and process-level request counts, cache hits, cache errors and mean search latency. A fresh source observation ages to stale after 24 hours. Source status is tracked independently of whether its last accepted cards are still indexed. Search traces omit query text, tokens and credentials. M13 stream ingestion is an integration task.
+
+## Private analytics export
+
+`GET /analytics/state` returns the current index and model revisions. `GET /analytics/records?limit=80` starts an export of canonical card memberships, with source, name, summary, tags, URL, independent origin, published/updated/fetched timestamps, original citations, and the average of the record's stored MiniLM chunk vectors. The first page includes corpus counts, coverage timestamps, and source health. Use `next_cursor` and the first page's `index_revision` in `GET /analytics/records?limit=80&revision=<index_revision>&after=<next_cursor>` until the cursor is null. Each page uses a read-only repeatable-read transaction. A revision change returns 409 and the consumer restarts. `limit` accepts 1–80, defaults to 60. Both endpoints require `Authorization: Bearer <KB_ANALYTICS_TOKEN>` and use [shared analytics contracts](../contracts/trends.py).
+
+The additive migration adds `source_record.updated_at`. To backfill an existing volume, build the current KB and ingestion images and replay the original Phase 2 JSONL. Records with matching fingerprints fill a previously null update date without replacing their cards, memberships, chunks, or citations. An actual metadata change increments the index revision once per ingest. An unchanged second replay produces zero backfills and no revision change. npm version dates remain separate from publication dates.
 
 For container workflow and environment configuration see [README](../README.md). See [the dataset and evaluation notes](knowledge-dataset.md) for the reproducible collection and gate.

@@ -183,6 +183,24 @@ Get-Content tests/smoke_knowledge.py -Raw | docker compose @scdCompose exec -T k
 
 The model is checksum-verified at build time and used offline at runtime. `KB_SNAPSHOT_DIR` overrides the ignored host snapshot directory. `KB_CACHE_TTL` defaults to 300 seconds. In Compose, `KB_DATABASE_URL` and `KB_REDIS_URL` point at `kb-db` and `kb-cache` on the internal network. M6, Postgres, and Redis have no published host ports. See the [API contract](docs/knowledge-api.md), [collection and evaluation](docs/knowledge-dataset.md), and [verification handoff](context.md).
 
+## Niche analytics
+
+M7 clusters canonical M6 cards with their existing MiniLM embeddings, reports monthly source observations, and surfaces repeated, cited pains or candidate gaps when the evidence supports them. Live M7 is an internal service. The recorded application workflows remain available.
+
+In the ignored `.scd-tools/phase2.env` add distinct 32-character or longer values for `KB_ANALYTICS_TOKEN`, `TRENDS_API_TOKEN`, and `TRENDS_REFRESH_TOKEN`. Keep the existing credentials when reusing the Phase 2 volume. Use the existing snapshot to fill the new update-date column.
+
+```powershell
+$env:SCD_KB_IMAGE_TAG = git rev-parse --short HEAD
+$env:SCD_TRENDS_IMAGE_TAG = $env:SCD_KB_IMAGE_TAG
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml')
+docker compose @scdCompose --profile jobs build kb ingestion trends
+docker compose @scdCompose up -d --wait kb trends
+docker compose @scdCompose run --rm --no-deps ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+docker compose @scdCompose exec -T trends python -m services.trends.refresh --job-id local-m7-refresh
+```
+
+Only the M7 analytics network connects `trends` to `kb:8000`. M7 uses no host port or external network and saves its current analysis on the `trends-state` volume. The Compose health check verifies process liveness before the initial refresh. Use `/ready` to check that the analysis matches M6. See the [API and integration contract](docs/trends-api.md), [student evaluation worksheet](docs/trends-review.md), and [Phase 3 verification](context.md#phase-3-handoff).
+
 ## Run services without Docker
 
 With a local Postgres instance, install the development requirements below, then open a separate PowerShell terminal for each API process from the project root. The profiles service applies migrations at startup.

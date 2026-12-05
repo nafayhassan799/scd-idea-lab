@@ -29,10 +29,12 @@ CREATE TABLE IF NOT EXISTS knowledge.source_record (
     fingerprint text NOT NULL,
     url text NOT NULL,
     published_at timestamptz,
+    updated_at timestamptz,
     fetched_at timestamptz NOT NULL,
     tags text[] NOT NULL,
     article jsonb NOT NULL
 );
+ALTER TABLE knowledge.source_record ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 CREATE INDEX IF NOT EXISTS kb_records_cards ON knowledge.source_record (card_id);
 CREATE INDEX IF NOT EXISTS kb_records_names ON knowledge.source_record (name_key);
 CREATE INDEX IF NOT EXISTS kb_records_statements ON knowledge.source_record (statement);

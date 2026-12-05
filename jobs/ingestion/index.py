@@ -96,16 +96,17 @@ def write_record(
         """
         INSERT INTO source_record
             (id,card_id,platform,name,name_key,statement,origin,independent_id,fingerprint,
-             url,published_at,fetched_at,tags,article)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+             url,published_at,updated_at,fetched_at,tags,article)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         ON CONFLICT(id) DO UPDATE SET card_id=excluded.card_id, name=excluded.name,
             name_key=excluded.name_key, statement=excluded.statement, origin=excluded.origin,
             independent_id=excluded.independent_id, fingerprint=excluded.fingerprint,
-            url=excluded.url, published_at=excluded.published_at, fetched_at=excluded.fetched_at,
+            url=excluded.url, published_at=excluded.published_at, updated_at=excluded.updated_at,
+            fetched_at=excluded.fetched_at,
             tags=excluded.tags, article=excluded.article
         """,
         (item.record_id, card_id, card.source, card.name, item.name_key, item.statement, item.origin,
-         independent_id, item.fingerprint, str(card.url), card.published_at, card.fetched_at,
+         independent_id, item.fingerprint, str(card.url), card.published_at, item.updated_at, card.fetched_at,
          card.niche_tags, Jsonb(card.model_dump(mode="json", exclude={"id"}))),
     )
     db.execute("DELETE FROM product_link WHERE record_id=%s", (item.record_id,))
@@ -175,7 +176,10 @@ def ingest(
     with connect(dsn) as db:
         db.execute("INSERT INTO ingestion_run(id,status,input_digest) VALUES (%s,'running',%s)", (run_id, input_digest))
     try:
-        stats = Counter({"fetched": 0, "accepted": 0, "rejected": 0, "duplicates": 0, "added_cards": 0, "updated": 0})
+        stats = Counter({
+            "fetched": 0, "accepted": 0, "rejected": 0, "duplicates": 0,
+            "added_cards": 0, "updated": 0, "backfilled_update_dates": 0,
+        })
         per_source: dict[Source, Counter[str]] = {}
         with connect(dsn) as db:
             db.execute("SELECT pg_advisory_xact_lock(%s)", (WRITER_LOCK,))
@@ -197,6 +201,16 @@ def ingest(
                         previous["fingerprint"] == item.fingerprint and previous["fetched_at"] == item.card.fetched_at
                     )
                 ):
+                    # Earlier releases hashed update dates without storing the column.
+                    # Backfill only when this snapshot proves it describes the same record.
+                    if (
+                        previous["fingerprint"] == item.fingerprint
+                        and previous["updated_at"] is None and item.updated_at is not None
+                    ):
+                        db.execute("UPDATE source_record SET updated_at=%s WHERE id=%s", (item.updated_at, item.record_id))
+                        stats["backfilled_update_dates"] += 1
+                        by_source["backfilled_update_dates"] += 1
+                        changed = True
                     stats["duplicates"] += 1
                     by_source["duplicates"] += 1
                     continue
