@@ -13,7 +13,12 @@ from redis import Redis
 
 from contracts.knowledge import SearchFilters, SearchRequest
 from contracts.scouting import PublicRecord, Scope
-from contracts.trends import AnalyticsPage, AnalyticsQuery, AnalyticsState, KnowledgeRevision
+from contracts.trends import (
+    AnalyticsPage,
+    AnalyticsQuery,
+    AnalyticsState,
+    KnowledgeRevision,
+)
 from contracts.verdict import EvidenceItem
 from jobs.ingestion.evaluate import gate, score
 from jobs.ingestion.index import ingest, totals
@@ -51,10 +56,10 @@ class RevisionApiCompatibilityTests(TestCase):
         state = AnalyticsState(index_revision="11111111-2222-3333-4444-555555555555:7",
                                model_revision="fixture-model", coverage_revision="a" * 64)
         index = SimpleNamespace(dsn="unused", embedder=SimpleNamespace(version="fixture-model"))
-        with patch("services.kb.main.get_state", return_value=state):
-            with TestClient(create_app(index=index, cache=object(), token=TOKEN, analytics_token="a" * 40)) as client:
-                read = client.get("/revision", headers={"Authorization": f"Bearer {TOKEN}"})
-                analytics = client.get("/analytics/state", headers={"Authorization": f"Bearer {'a' * 40}"})
+        with (patch("services.kb.main.get_state", return_value=state),
+              TestClient(create_app(index=index, cache=object(), token=TOKEN, analytics_token="a" * 40)) as client):
+            read = client.get("/revision", headers={"Authorization": f"Bearer {TOKEN}"})
+            analytics = client.get("/analytics/state", headers={"Authorization": f"Bearer {'a' * 40}"})
         self.assertEqual(read.status_code, 200)
         self.assertEqual(set(read.json()), {"schema_version", "index_revision", "model_revision"})
         self.assertEqual(KnowledgeRevision.model_validate(read.json()).index_revision, state.index_revision)
