@@ -1,0 +1,41 @@
+﻿apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: idea-validator
+resources:
+  - ../ui.yaml
+  - ../gateway.yaml
+  - ../profiles.yaml
+  - ../orchestrator.yaml
+  - ../verdict.yaml
+  - ../critic.yaml
+  - ../ideation.yaml
+  - ../agentops.yaml
+  - ../postgres.yaml
+  - ../redis.yaml
+configMapGenerator:
+  - name: database-client
+    literals: [PGHOST=postgres, PGDATABASE=scd, PGUSER=scd]
+  - name: live-validation
+    literals: [scorer-url=http://validation:8000]
+generatorOptions:
+  disableNameSuffixHash: true
+patches:
+  - path: ../runtime-defaults.yaml
+    target:
+      kind: Deployment
+      labelSelector: runtime=api
+  - path: ../wait-for-postgres.yaml
+    target:
+      kind: Deployment
+      labelSelector: database=postgres
+images:
+  - {name: idea-lab/ui, newName: registry:5000/idea-lab/ui, newTag: p7-browser-trial}
+  - {name: idea-lab/gateway, newName: registry:5000/idea-lab/gateway, newTag: p7-browser-trial}
+  - {name: idea-lab/profiles, newName: registry:5000/idea-lab/profiles, newTag: p7-browser-trial}
+  - {name: idea-lab/orchestrator, newName: registry:5000/idea-lab/orchestrator, newTag: p7-browser-trial}
+  - {name: idea-lab/verdict, newName: registry:5000/idea-lab/verdict, newTag: p7-browser-trial}
+  - {name: idea-lab/critic, newName: registry:5000/idea-lab/critic, newTag: p7-browser-trial}
+  - {name: idea-lab/ideation, newName: registry:5000/idea-lab/ideation, newTag: p7-browser-trial}
+  - {name: idea-lab/agentops, newName: registry:5000/idea-lab/agentops, newTag: p7-browser-trial}
+  - {name: postgres, newName: registry:5000/idea-lab/postgres, newTag: "17"}
+  - {name: redis, newName: registry:5000/idea-lab/redis, newTag: 7.4.7-alpine}
