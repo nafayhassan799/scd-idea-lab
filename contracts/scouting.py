@@ -2,8 +2,16 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, Field, HttpUrl, model_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    HttpUrl,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from contracts.discussion import DiscussionEvidence
 from contracts.verdict import Contract
 
 Source = Literal["hackernews", "github", "npm"]
@@ -54,6 +62,19 @@ class HackerNewsItem(Fetch):
     item_id: NativeItemId
 
 
+class HackerNewsComment(Fetch):
+    operation: Literal["hn_comment"]
+    item_id: NativeItemId
+    topic: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[a-z0-9][a-z0-9_-]*$")]
+
+
+class GitHubIssue(Fetch):
+    operation: Literal["github_issue"]
+    repository: Annotated[str, Field(pattern=r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}$")]
+    number: Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
+    topic: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[a-z0-9][a-z0-9_-]*$")]
+
+
 class SearchFetch(Fetch):
     query: Query
     limit: Limit = 3
@@ -70,7 +91,7 @@ class NpmSearch(SearchFetch):
 
 
 FetchRequest = Annotated[
-    HackerNewsFeed | HackerNewsItem | GitHubSearch | NpmSearch,
+    HackerNewsFeed | HackerNewsItem | HackerNewsComment | GitHubIssue | GitHubSearch | NpmSearch,
     Field(discriminator="operation"),
 ]
 
@@ -120,8 +141,16 @@ class SourceBatch(Versioned):
     fetched_at: AwareDatetime
     item_ids: list[NativeItemId] = Field(default_factory=list)
     records: list[PublicRecord] = Field(default_factory=list)
+    discussions: list[DiscussionEvidence] = Field(default_factory=list)
     has_more: bool | None = None
     dropped_count: Annotated[int, Field(ge=0)] = 0
+
+    @model_serializer(mode="wrap")
+    def serialize_compatible(self, handler: SerializerFunctionWrapHandler) -> dict:
+        result = handler(self)
+        if not self.discussions:
+            result.pop("discussions", None)
+        return result
 
 
 class FetchResponse(SourceBatch):

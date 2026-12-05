@@ -10,6 +10,9 @@ from contracts.scouting import (
     BudgetRequest,
     BudgetStatus,
     FetchRequest,
+    GitHubSearch,
+    HackerNewsFeed,
+    NpmSearch,
     Source,
     SourceBatch,
 )
@@ -27,6 +30,10 @@ CREATE INDEX IF NOT EXISTS reservations_by_source ON reservations (source, at);
 CREATE TABLE IF NOT EXISTS embargo (source TEXT PRIMARY KEY, until REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS robots_policy (host TEXT PRIMARY KEY, checked_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS discussion_steps (
+    kind TEXT NOT NULL, id TEXT NOT NULL, topic TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, id, topic)
+);
 """
 CACHE_CAPACITY = 512
 
@@ -87,8 +94,9 @@ class Store:
         row = db.execute("SELECT * FROM budgets WHERE kind=? AND id=?", key).fetchone()
         if row is None:
             raise SourceFailure("budget_unregistered")
-        explicit_deep = request.tier == "deep"
-        large_batch = request.operation != "hn_item" and request.limit > 5
+        discussion = request.operation in {"hn_comment", "github_issue"}
+        explicit_deep = request.tier == "deep" or discussion
+        large_batch = isinstance(request, (HackerNewsFeed, GitHubSearch, NpmSearch)) and request.limit > 5
         paged = (
             (request.operation in {"hn_show", "npm_search"} and request.offset > 0)
             or (request.operation == "github_search" and request.page > 1)
@@ -103,6 +111,17 @@ class Store:
             budget = self._authorize(db, request)
             if budget["steps_used"] >= budget["steps"]:
                 raise SourceFailure("budget_exhausted")
+            if request.operation in {"hn_comment", "github_issue"}:
+                topic_key = (*key, request.topic)
+                row = db.execute(
+                    "SELECT used FROM discussion_steps WHERE kind=? AND id=? AND topic=?", topic_key,
+                ).fetchone()
+                if row is not None and row["used"] >= 5:
+                    raise SourceFailure("budget_exhausted")
+                db.execute(
+                    "INSERT INTO discussion_steps(kind,id,topic,used) VALUES (?,?,?,1) "
+                    "ON CONFLICT(kind,id,topic) DO UPDATE SET used=used+1", topic_key,
+                )
             db.execute("UPDATE budgets SET steps_used=steps_used+1 WHERE kind=? AND id=?", key)
 
     def reserve_page(self, request: FetchRequest, source: Source, policy: Policy, now: float) -> None:

@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from contracts.scouting import FetchRequest, FetchResponse, Source, SourceTrace
 from services.source_api import SourceFailure, emit_trace
+from services.tools.discussion_allowlist import allowed
 from services.tools.sources import POLICIES, normalize, route
 from services.tools.state import Store
 from services.tools.transport import Reply, check_target
@@ -59,6 +60,7 @@ class Fetcher:
         self, store: Store, transport: GetTransport, github_token: str = "",
         *, clock: Callable[[], float] = time.time, monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep, trace: Callable[[SourceTrace], None] = emit_trace,
+        discussion_allowlist: frozenset[tuple[str, str, str]] = frozenset(),
     ):
         self.store = store
         self.transport = transport
@@ -67,6 +69,7 @@ class Fetcher:
         self.monotonic = monotonic
         self.sleep = sleep
         self.trace = trace
+        self.discussion_allowlist = discussion_allowlist
 
     def _get(self, request: FetchRequest, source: Source, path: str, attempt: Attempt) -> Reply:
         policy = POLICIES[source]
@@ -171,6 +174,8 @@ class Fetcher:
     def _fetch(
         self, request: FetchRequest, source: Source, path: str, step_id: str, attempt: Attempt,
     ) -> FetchResponse:
+        if not allowed(request, self.discussion_allowlist):
+            raise SourceFailure("destination_denied")
         self.store.reserve_step(request)
         policy = POLICIES[source]
         cache_key = "1:" + request.model_dump_json(exclude={"scope", "parent_step", "tier"})
