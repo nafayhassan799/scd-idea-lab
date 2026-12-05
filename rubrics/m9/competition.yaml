@@ -1,6 +1,18 @@
 dimension: competition
 version: m9-validation-v1
 direction: higher_is_favorable
+evidence_requirements: "Document the same audience and overlap in core features for canonical products."
+confidence_policy: "Use 0–1 as evidence strength. Increase confidence for verified relevant support and lower it for weak, sparse or conflicting evidence."
+counterevidence: "Use evidence of competing offers. Absence from a query is insufficient for a high score."
+structured_example:
+  schema_version: "1"
+  dimension: competition
+  rubric_version: m9-validation-v1
+  model: synthetic-example-only
+  score: null
+  confidence: null
+  reason: "The supplied material lacks admissible evidence for this dimension."
+  evidence_ids: []
 abstention: "Use an explicit abstention when admissible evidence does not support a rating."
 anchors:
   0:
