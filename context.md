@@ -1,6 +1,6 @@
 # Idea Lab implementation handoff
 
-Read this first at the start of each phase. The current update is under [Phase 2 handoff](#phase-2-handoff). Sections A–K preserve the Phase 1 handoff as historical context.
+Read this first at the start of each phase. The current update is under [Phase 3 handoff](#phase-3-handoff). Sections A–K and the Phase 2 handoff preserve the earlier work.
 
 ## A. Project overview
 
@@ -191,3 +191,100 @@ The local knowledge and ingestion images were about 148 MB each per Docker image
 ### Next integration
 
 Phase 3 starts with M7 over the accepted cards, source dates, current coverage tags and stable citations. Define shared topic labels and trend windows with Nafay, then prepare named clusters, monthly series and representative evidence. Both students still need to provide ten hand-written queries each, verify graded relevance, and sample real record eligibility and deduplication. Integrate M3 and M13 without changing the recorded fixtures on this branch. The [AI log](docs/ai-usage.md) and [decision record](docs/decisions/0003-knowledge-index-and-evidence-identity.md) record the work and the open student review.
+
+## Phase 3 handoff
+
+M7 is implemented on `feat/irtaza-niche-trends`. The stack starts from `7b9cc201c66bb777e3bcd0be80493a544b3e4385` on `feat/irtaza-ingestion-rag` because [Phase 2 PR #7](https://github.com/nafayhassan799/scd-idea-lab/pull/7) is still open. [Issue #9](https://github.com/nafayhassan799/scd-idea-lab/issues/9) tracks Phase 3. Git identity is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
+
+| Commit | Scope |
+| --- | --- |
+| `125dc6b` | Private revision-checked M6 export, additive update-date storage and replay, knowledge integration tests |
+| `ea79754` | M7 clustering, observed activity, gaps, API, Docker and Kubernetes overlay |
+| `97a51fb` | M7 deterministic fixtures, real-corpus smoke and CI image and integration checks |
+
+### Completion and architecture
+
+| Requirement | State and verification |
+| --- | --- |
+| Reuse M6 and preserve Phase 2 | Snapshot checksum and identity audit matched. Replayed metadata only. Existing retrieval tests and quality gate passed. |
+| Canonical, deterministic clustering | Fourteen named seeded clusters using existing vectors. Primary membership, credible overlaps, ambiguity and outliers are tracked separately. |
+| Monthly UTC trend analysis | Publication or creation and update events are tracked separately. Explicit coverage, incomplete months, missing dates and comparison reasons. All four labels exercised in fixtures. |
+| Recurring pains and gaps | Strict source evidence, distinct origins and products, original quotes, dates where known, and counterevidence. The real corpus abstained in every niche. |
+| API and integration | Versioned Pydantic models, read/refresh authorization, bounded filters, metrics, readiness and run/job traces. Live wiring into M3/M8/M13 remains open. |
+| Delivery | Three local commit-tagged images built and checked as UID 10001. M7 TCP egress denial verified in Compose. Kubernetes overlay rendered client-side. Full cluster and image scanning remain open. |
+| Student evaluation | [Worksheet and instructions](docs/trends-review.md) provided. Each student still independently authors ten queries, reviews relevance and inspects niche evidence. |
+
+M5 is the only external egress boundary in the collection stack. M4 feeds M6i, which writes Postgres and uses its existing MiniLM model artifacts. M6 serves search and evidence and supplies a private keyset export to M7 on `trends-internal`. M7 analyzes one canonical card vector each and atomically saves the current result in the `trends-state` volume. It rejects stale reads when the M6 revision changes. Read and trace contracts for the planned M3/M8/M13 wiring live in the [trends API](docs/trends-api.md). For example, M3 calls `GET /niches?scope_id=discover-42&skills=accessibility` and passes the returned `analysis_id` to subsequent `/niches/niche_accessibility_v1/trends` and `/gaps` reads. M8 consumes matching evidence references and abstentions. M13 correlates the JSON `agent=trends` events with run or job scope and parent step.
+
+Changed paths include `contracts/trends.py`, `services/kb/{analytics.py,main.py,schema.sql}`, `jobs/ingestion/{index.py,normalize.py}`, `services/trends/`, `docker-compose.{knowledge,trends}.yml`, `.env.example`, `k8s/trends/`, `tests/{test_knowledge.py,test_trends.py,smoke_trends.py}`, `.github/workflows/knowledge-checks.yml`, `README.md`, `context.md`, and `docs/{ai-usage.md,knowledge-api.md,trends-api.md,trends-review.md,decisions/0004-seeded-niche-analytics.md}`.
+
+### Reproduce the local verification
+
+Run in the repo root using the existing `scd-phase2` project and its ignored `.scd-tools/phase2.env`. Preserve the original `KB_POSTGRES_PASSWORD` and other Phase 2 credentials. Add `KB_ANALYTICS_TOKEN`, `TRENDS_API_TOKEN` and `TRENDS_REFRESH_TOKEN` as distinct private values. Optional settings are `TRENDS_MAX_RECORDS` and `TRENDS_SETTINGS_JSON`. M7 sets `TRENDS_KB_URL` to `http://kb:8000` in Compose. `TRENDS_STATE_FILE` points to `/var/lib/scd-trends/current.json`. The external scheduler uses `TRENDS_URL` for the internal M7 service. Image tags use `SCD_KB_IMAGE_TAG` and `SCD_TRENDS_IMAGE_TAG`.
+
+```powershell
+$env:SCD_KB_IMAGE_TAG = '97a51fb'
+$env:SCD_TRENDS_IMAGE_TAG = '97a51fb'
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml')
+Get-FileHash .idea-lab-data/p2-corpus-v1.jsonl -Algorithm SHA256
+docker compose @scdCompose config --quiet
+docker compose @scdCompose --profile jobs build kb ingestion trends
+docker compose @scdCompose up -d --wait kb trends
+docker compose @scdCompose run --rm --no-deps ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+docker compose @scdCompose exec -T trends python -m services.trends.refresh --job-id phase3-real-corpus
+$scdEnv = ConvertFrom-StringData (Get-Content .scd-tools/phase2.env -Raw)
+$env:KB_API_TOKEN = $scdEnv.KB_API_TOKEN
+Get-Content tests/smoke_trends.py -Raw | docker exec -i -e KB_API_TOKEN scd-phase2-trends-1 python -
+docker stats --no-stream scd-phase2-trends-1 scd-phase2-kb-1 scd-phase2-kb-db-1
+$scdPublicIp = docker exec scd-phase2-tools-1 python -c "import socket; print(socket.gethostbyname('api.github.com'))"
+docker exec scd-phase2-trends-1 python -c "import socket,sys; socket.create_connection((sys.argv[1],443),timeout=2)" $scdPublicIp
+kubectl kustomize k8s/trends
+```
+
+The preserved snapshot has SHA-256 `bbe346224cf145c310604f0d515cc6cb0620355aed4b7ca9b5f9d0a36e7bd650`. The database stayed on volume `scd-phase2_kb-postgres`. No source collection or model recomputation was needed. The migration added `source_record.updated_at`. Replay `2e00ffab4faa46afa85ce252dca15a05` filled 2,377 existing dates in 4.948 s and advanced `d00cc656-0cfd-4c24-86af-362085c4d75d:1` to `:2`. Replay `94567e8e29c140168c676599b0a8aec7` took 5.025 s and kept `:2` with zero backfills. Before and after there were 2,180 canonical cards, 2,491 source records and 2,537 citations, with the same ordered record, card, independent origin and citation identity digest `240a9ca9853da3417190ee32e57c85e6`.
+
+| Local image tag | Image ID | Bytes |
+| --- | --- | ---: |
+| `scd-kb:97a51fb` | `sha256:50d9f401928d62825373bed8376a03e252cda3e769b1c6fbf5ddd227fedf343e` | 148,388,795 |
+| `scd-ingestion:97a51fb` | `sha256:368bc9cb0098f73f68be03e41aa6583dc9bf9743af7d30b3b85bc7f0b1adc887` | 148,403,521 |
+| `scd-trends:97a51fb` | `sha256:fcec90ab44bfc621aea2f435f29cf1e0a476339a748d32e019a6ef3bdfdac09d` | 71,979,827 |
+
+M7 reached M6 inside Compose. A direct TCP connection to a resolved public IPv4 address on port 443 returned `Network is unreachable`. M7 has no published port. Image IDs above came from local Docker and the Kubernetes overlay expects a registry reference once publishing and scanning are available. See [deployment coordination](k8s/trends/README.md).
+
+### Results from the preserved corpus
+
+On 2026-12-05 UTC, both refreshes produced `analysis_57a613c38a0cb224a2528390422ab658` against M6 revision `d00cc656-0cfd-4c24-86af-362085c4d75d:2`. M6 used `sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:model_quint8_avx2.onnx:masked-mean-l2-v1`. M7 used `seeded-niches-and-observed-activity-v1` and taxonomy `idea-lab-niches-v1`. The two refreshes took 3.306 s and 2.701 s. Five in-container list calls had a median of 21.92 ms. A Docker sample immediately after smoke reported 159.8 MiB for M7, 103.2 MiB for M6 and 81.56 MiB for Postgres. Smoke round-tripped all 70 exposed representative citations through M6 and checked equality of their stored evidence objects.
+
+M7 analyzed all 2,180 canonical cards and gave 1,639 a primary niche, including 79 with credible overlap. The 541 unassigned comprise 64 ambiguous and 477 outlier cards.
+
+| Niche | Primary cards | Niche | Primary cards |
+| --- | ---: | --- | ---: |
+| Scheduling and project planning | 291 | Education and language learning | 147 |
+| Collaborative writing and design | 140 | Customer support and issue tracking | 138 |
+| Workflow automation and developer tools | 136 | Knowledge and research tools | 111 |
+| Forms, surveys and feedback | 111 | Energy and asset monitoring | 108 |
+| Commerce and inventory | 97 | Analytics and visualization | 95 |
+| Search, indexing and data catalogs | 94 | Accessibility and inclusive interfaces | 90 |
+| Budgeting and expense tracking | 47 | Event and community operations | 34 |
+
+GitHub supplied 511 repository creation dates from 2008-04-07 to 2026-11-27 and 511 repository push dates. Hacker News supplied 114 submissions observed only 2026-12-01 through 2026-12-05. npm supplied 1,866 version update dates and zero publication dates. All three sources were fresh at capture. Classifications were 0 rising, 0 flat, 0 saturated, and 14 insufficient evidence. There were 0 supported pains and 0 candidate feature gaps. The data primarily contain public descriptions and repository or package metadata. Historical comparisons lack sufficient observations in the same windows, and those descriptions rarely supply independent needs or deficits.
+
+For `niche_planning_v1`, the incomplete December bucket had 45 unique cards across 48 memberships, including one Hacker News submission, 14 GitHub pushes, and 33 npm version updates. GitHub was the eligible source for comparing June–August with September–November. Both windows had zero observed qualifying products in this niche, yielding insufficient evidence. Representative citations include `ev_9327f81fff27bcd2f38d797e39a73be4` ([advanced-cron-scheduler](https://www.npmjs.com/package/advanced-cron-scheduler)) and, for Search, `ev_bb808e8a9ad8f941a3f976b96fe6dd44` ([open-webSearch](https://github.com/Aas-ee/open-webSearch)).
+
+### Tests, integration and Phase 4
+
+Ruff, mypy (72 files), and pip check passed. Host discovery ran 78 cases with 58 passing and 20 integration skips when external test services were unset. The isolated PostgreSQL/pgvector and Redis test containers passed all 12 knowledge tests. The 11 M7 fixture and API tests passed. The unchanged 20-query retrieval quality gate passed. Hybrid recall@5 was 1.000, MRR@5 0.975 and nDCG@5 0.96458. Median hybrid retrieval latency on the small regression fixture was 46.89 ms.
+
+```powershell
+& .venv/Scripts/python.exe -m ruff check .
+& .venv/Scripts/python.exe -m mypy contracts services jobs
+& .venv/Scripts/python.exe -m pip check
+& .venv/Scripts/python.exe -m unittest discover -s tests -v
+& .venv/Scripts/python.exe -m unittest discover -s tests -p test_trends.py -v
+```
+
+The knowledge workflow configures `KB_TEST_DATABASE_URL` for a dedicated `kb_test`, `KB_EVAL_DATABASE_URL` for a dedicated `kb_eval`, and `KB_TEST_REDIS_URL`, and prepares the verified MiniLM artifacts before running `python -m unittest discover -s tests -p test_knowledge.py -v` and `python -m jobs.ingestion.evaluate --gate`. Only point these fixtures at disposable test schemas and databases. The existing application checks run separately in PR CI.
+
+Coordinate live M3/M8/M13 wiring and namespace policies with Nafay. The query-selected sample and seeded vocabulary remain limitations. A market claim needs better historical coverage and direct reports. Both students still need to author ten retrieval queries independently, reconcile relevance judgments, and inspect cluster coherence, monthly semantics and source evidence. Full Kubernetes deployment and image scanning are pending.
+
+For Phase 4, agree with Nafay on the four-scorer-to-six-dimension mapping and the `POST /score` input and abstention contract. Reuse canonical M6 evidence, freshness and independent origins. Keep computed features and gate facts separate from rubric-based judgment. Return per-dimension evidence IDs, score or abstention, confidence, reason, model and rubric versions, alongside effort estimates, source and platform counts, same-user duplicates and legal/safety blockers. Begin with deterministic fixtures for normal, thin-evidence, timeout and malformed-response cases. M7's observed activity is contextual evidence, and its abstentions should stay explicit. M9 implementation starts in the next phase.
