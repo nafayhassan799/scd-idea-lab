@@ -256,8 +256,7 @@ function App() {
   return <div className="app-layout">
     <Sidebar session={session} view={view} navigate={navigate} logout={signOut} />
     <div className="main-layout">
-      <header className="topbar"><span>Workspace <span aria-hidden="true">/</span> <strong>{currentLabel}</strong></span>
-        <span className="mode"><i aria-hidden="true" />Recorded mode</span></header>
+      <header className="topbar"><span>Workspace <span aria-hidden="true">/</span> <strong>{currentLabel}</strong></span></header>
       <main className={`content ${session ? '' : 'signed-out'}`} id="content">
         {!session && <AuthScreen onSession={signedIn} />}
         {session && view === 'profile' && (profile === undefined ? <>

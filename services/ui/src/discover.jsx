@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Notice, PageHeading, PanelHeading, number } from './display.jsx';
 
 const agents = { ideator: 'Ideator', gap_analyst: 'Gap analyst', skeptic: 'Skeptic', critic: 'Critic' };
+const sources = { recorded: 'Recorded examples', live: 'Live indexed evidence' };
 
 function Citations({ evidence }) {
   if (!evidence.length) return null;
@@ -64,8 +65,7 @@ export function DiscoverScreen({ api, profile, runId, onRun, openVerdict, goProf
         <PanelHeading title="Search for ideas" detail="Leave the niche blank to search across multiple niches." />
         <form className="form-stack" onSubmit={submit}>
           <label>Evidence source <select value={mode} onChange={(event) => setMode(event.target.value)}>
-            <option value="recorded">Recorded examples</option>
-            <option value="live">Live indexed evidence</option>
+            {Object.entries(sources).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select></label>
           <label>Niche <input placeholder="e.g. Education or developer tools" maxLength={100}
             value={niche} onChange={(event) => setNiche(event.target.value)} /></label>
@@ -78,7 +78,7 @@ export function DiscoverScreen({ api, profile, runId, onRun, openVerdict, goProf
         </form>
       </section>
       <section className="panel" aria-label="Discover results">
-        <PanelHeading title="Ranked ideas" action={<Badge value={result?.status} />} />
+        <PanelHeading title="Ranked ideas" detail={result && sources[result.mode]} action={<Badge value={result?.status} />} />
         <Notice error>{readError}</Notice>
         {readError && <button className="button secondary compact" onClick={() => setAttempt((value) => value + 1)}>Retry loading results</button>}
         {result ? <p className="subtle">{result.summary}</p> :
