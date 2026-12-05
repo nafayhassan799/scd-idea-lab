@@ -29,4 +29,7 @@ class DiscussionEvidence(Contract):
             ("github_issue", "github"), ("hackernews_comment", "hackernews"),
         }:
             raise ValueError("Discussion kind and source disagree.")
+        if (self.published_at > self.fetched_at or
+                (self.updated_at is not None and not self.published_at <= self.updated_at <= self.fetched_at)):
+            raise ValueError("Discussion timestamps are inconsistent.")
         return self

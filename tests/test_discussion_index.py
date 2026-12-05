@@ -7,8 +7,10 @@ from uuid import uuid4
 
 from contracts.knowledge import SearchRequest
 from contracts.scouting import Scope
+from contracts.trends import AnalyticsQuery
 from jobs.ingestion.discussion_index import index_discussions
 from jobs.ingestion.index import ingest
+from services.kb.analytics import export_page
 from services.kb.database import connect
 from services.kb.search import SearchIndex
 from services.tools.discussions import github_issue, hn_comment
@@ -65,6 +67,11 @@ class DiscussionIndexTests(TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["independent_id"], rows[1]["independent_id"])
         self.assertEqual(rows[0]["independent_id"], product_origin["independent_id"])
+        page = export_page(DSN, embedder.version, AnalyticsQuery(limit=80))
+        attached = [item for item in page.records if item.card_id == card_id and item.discussions]
+        self.assertEqual(len(attached), 1)
+        self.assertTrue({issue.record_id, comment.record_id} <= {x.record_id for x in attached[0].discussions})
+        self.assertEqual(page.manifest.cards, after["cards"])
         index = SearchIndex(DSN, embedder)
         _, hits = index.query(SearchRequest(scope=Scope(kind="job", id="discussion-test"),
                                            query="quasarplanning", mode="keyword", limit=10))

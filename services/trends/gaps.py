@@ -63,7 +63,12 @@ def collect_signals(cards: list[Card], vectors: dict[str, Vector]) -> list[Signa
         if niche_id is None or card.card_id not in vectors:
             continue
         for record in card.records:
-            for evidence in record.evidence:
+            observations = [
+                (record.record_id, evidence, record.published_at if record.source == "hackernews" else None)
+                for evidence in record.evidence
+            ]
+            observations.extend((item.record_id, item.evidence, item.published_at) for item in record.discussions)
+            for record_id, evidence, reported_at in observations:
                 for sentence in SENTENCES.split(evidence.quote):
                     if len(sentence) < 25 or len(sentence) > 380:
                         continue
@@ -81,8 +86,7 @@ def collect_signals(cards: list[Card], vectors: dict[str, Vector]) -> list[Signa
                         if pattern.search(sentence) is None:
                             continue
                         citation = GapCitation(
-                            record_id=record.record_id, evidence=evidence, claim_excerpt=sentence,
-                            reported_at=record.published_at if record.source == "hackernews" else None,
+                            record_id=record_id, evidence=evidence, claim_excerpt=sentence, reported_at=reported_at,
                         )
                         collected.setdefault(
                             (evidence.evidence_id, topic, kind),

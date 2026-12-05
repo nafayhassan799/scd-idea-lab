@@ -34,6 +34,8 @@ class DiscussionNormalizationTests(TestCase):
 
     def test_prs_bad_provenance_and_missing_publication_are_rejected(self):
         for body in (self.issue(pull_request={}), self.issue(number=18), self.issue(created_at=None),
+                     self.issue(updated_at="2025-01-01T00:00:00Z"),
+                     self.issue(created_at="2027-01-01T00:00:00Z"),
                      self.issue(html_url="https://evil.example/calcom/cal.diy/issues/17")):
             self.assertIsNone(github_issue(body, "calcom/cal.diy", 17, "scheduling", NOW, "reviewed-origin"))
         self.assertIsNone(hn_comment(self.comment(parent=None), 101, "scheduling", NOW, "reviewed-origin"))

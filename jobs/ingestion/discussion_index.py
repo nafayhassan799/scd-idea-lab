@@ -57,6 +57,12 @@ def index_discussions(dsn: str | None, embedder: Embedder,
             card_id = card["id"]
             if not db.execute("SELECT 1 FROM source_record WHERE card_id=%s LIMIT 1", (card_id,)).fetchone():
                 raise ValueError("Discussion evidence must attach to an existing canonical product family.")
+            count = db.execute(
+                "SELECT count(*) AS n FROM discussion_evidence WHERE card_id=%s AND record_id<>%s",
+                (card_id, item.record_id),
+            ).fetchone()
+            if count is None or count["n"] >= 128:
+                raise ValueError("The canonical family has reached its discussion evidence limit.")
             statement = stable_id("statement", " ".join(words(item.quote)))
             products = db.execute("SELECT independent_id FROM source_record WHERE statement=%s", (statement,)).fetchall()
             prior = db.execute("SELECT independent_id FROM discussion_evidence WHERE statement=%s", (statement,)).fetchall()

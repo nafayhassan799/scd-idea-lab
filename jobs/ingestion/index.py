@@ -32,6 +32,11 @@ def merge_cards(db: Connection, cards: set[str], seed: str) -> tuple[str, int]:
     ordered = db.execute("SELECT id FROM card WHERE id=ANY(%s) ORDER BY birth", (list(cards),)).fetchall()
     winner, *others = [row["id"] for row in ordered]
     if others:
+        discussion_count = db.execute(
+            "SELECT count(*) AS n FROM discussion_evidence WHERE card_id=ANY(%s)", ([winner, *others],),
+        ).fetchone()
+        if discussion_count is None or discussion_count["n"] > 128:
+            raise ValueError("Merged product family exceeds the discussion evidence limit.")
         db.execute("UPDATE source_record SET card_id=%s WHERE card_id=ANY(%s)", (winner, others))
         db.execute("UPDATE discussion_evidence SET card_id=%s WHERE card_id=ANY(%s)", (winner, others))
         db.execute("UPDATE card_alias SET current_id=%s WHERE current_id=ANY(%s)", (winner, others))

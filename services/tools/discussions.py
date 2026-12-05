@@ -32,7 +32,8 @@ def github_issue(body: Any, repo: str, number: int, topic: str, fetched_at: date
     title, bad_title = clean(body.get("title"), 300)
     quote, bad_quote = clean(body.get("body"), 4000)
     published, updated = timestamp(body.get("created_at")), timestamp(body.get("updated_at"))
-    if not title or not quote or bad_title or bad_quote or published is None:
+    if (not title or not quote or bad_title or bad_quote or published is None or published > fetched_at
+            or (updated is not None and not published <= updated <= fetched_at)):
         return None
     native = f"{repo.lower()}#{number}"
     return DiscussionEvidence(
@@ -53,7 +54,7 @@ def hn_comment(body: Any, item_id: int, topic: str, fetched_at: datetime,
         return None
     quote, bad_quote = clean(body.get("text"), 4000)
     published = timestamp(body.get("time"))
-    if not quote or bad_quote or published is None:
+    if not quote or bad_quote or published is None or published > fetched_at:
         return None
     return DiscussionEvidence(
         kind="hackernews_comment", source="hackernews", native_id=str(item_id),

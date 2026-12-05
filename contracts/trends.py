@@ -3,7 +3,15 @@
 from datetime import date
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, Field, FiniteFloat, HttpUrl, model_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    FiniteFloat,
+    HttpUrl,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from contracts.scouting import Correlated, ScopeId, Source, StepId, Versioned
 from contracts.verdict import Contract, EvidenceItem
@@ -58,6 +66,13 @@ class AnalyticsManifest(Contract):
     coverage: list[SourceCoverage]
 
 
+class DiscussionObservation(Contract):
+    record_id: RecordCursor
+    evidence: EvidenceItem
+    published_at: AwareDatetime
+    updated_at: AwareDatetime | None = None
+
+
 class SourceMembership(Contract):
     card_id: str
     record_id: RecordCursor
@@ -71,6 +86,14 @@ class SourceMembership(Contract):
     updated_at: AwareDatetime | None
     fetched_at: AwareDatetime
     evidence: Annotated[list[EvidenceItem], Field(max_length=128)]
+    discussions: Annotated[list[DiscussionObservation], Field(max_length=128)] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def serialize_compatible(self, handler: SerializerFunctionWrapHandler) -> dict:
+        result = handler(self)
+        if not self.discussions:
+            result.pop("discussions", None)
+        return result
 
     @model_validator(mode="after")
     def validate_citations(self) -> Self:
@@ -80,6 +103,16 @@ class SourceMembership(Contract):
             for citation in self.evidence
         ):
             raise ValueError("The citation provenance does not match its source membership.")
+        if any(
+            item.evidence.card_id != self.card_id
+            or not item.record_id.startswith(f"{item.evidence.source}:")
+            or item.evidence.source not in {"github", "hackernews"}
+            for item in self.discussions
+        ):
+            raise ValueError("Discussion citations must belong to this canonical family.")
+        identities = [item.evidence.evidence_id for item in self.discussions]
+        if len(identities) != len(set(identities)):
+            raise ValueError("Discussion evidence IDs must be unique within the family.")
         return self
 
 
