@@ -16,7 +16,12 @@ from contracts.validation import RunStatus
 from contracts.verdict import VerdictRequest
 from services.agentops.main import create_app as agentops_app
 from services.orchestrator.main import create_app
-from services.orchestrator.repository import MIGRATIONS, GuidanceConflict, PostgresRuns
+from services.orchestrator.repository import (
+    MIGRATIONS,
+    Claim,
+    GuidanceConflict,
+    PostgresRuns,
+)
 from services.profiles.repository import PostgresAccounts
 from services.verdict.engine import evaluate
 from services.verdict.rules import load_rules
@@ -130,6 +135,28 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
             self.assertTrue(await repository.decide_discussion_approval(run_id, self.owner, "approve", plan.fingerprint()))
             with self.assertRaises(GuidanceConflict):
                 await repository.decide_discussion_approval(run_id, self.owner, "decline", plan.fingerprint())
+            lease = uuid4()
+            async with repository.pool.connection() as connection:
+                await connection.execute("UPDATE validation_runs SET status='running',lease_id=%s, "
+                                         "lease_until=now()+interval '1 minute' WHERE id=%s",
+                                         (lease, run_id))
+            claim = Claim(run_id=run_id, lease_id=lease, attempts=1, request=self.request)
+            self.assertEqual(await repository.approved_discussion_plan(claim), plan)
+            self.assertIsNone(await repository.approved_discussion_plan(
+                Claim(run_id=run_id, lease_id=uuid4(), attempts=1, request=self.request),
+            ))
+            async with repository.pool.connection() as connection:
+                await connection.execute("UPDATE validation_runs SET lease_until=now()-interval '1 second' WHERE id=%s",
+                                         (run_id,))
+            self.assertIsNone(await repository.approved_discussion_plan(claim))
+            altered = plan.model_copy(update={"topic": "other"})
+            async with repository.pool.connection() as connection:
+                await connection.execute("UPDATE validation_runs SET lease_until=now()+interval '1 minute' WHERE id=%s",
+                                         (run_id,))
+                await connection.execute("UPDATE discussion_approvals SET plan=%s WHERE run_id=%s",
+                                         (Jsonb(altered.model_dump(mode="json")), run_id))
+            with self.assertRaises(GuidanceConflict):
+                await repository.approved_discussion_plan(claim)
 
     async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
         repository = PostgresRuns(self.database_url)
