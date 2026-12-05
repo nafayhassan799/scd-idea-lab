@@ -13,9 +13,12 @@ from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
 from contracts.discovery import DiscoverInput, DiscoveryRecord, Proposal
+from contracts.producer_trace import ProducerTrace
 from contracts.validation import RunStatus, ValidateInput
 from contracts.validation_scoring import EvidenceRequest
 from contracts.verdict import VerdictRequest
+from jobs.evaluation.drift import Snapshot, compare
+from jobs.evaluation.publish import drift_summary, publish
 from services.agentops.main import create_app as agentops_app
 from services.orchestrator.discovery import ValidationCandidate
 from services.orchestrator.live import LIVE_BUDGET, LiveServices, requests
@@ -188,6 +191,36 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
             claim = await repository.claim()
             self.assertEqual(claim.live.scoring_request, scoring)
             self.assertIsNone(claim.live.public_search)
+
+    async def test_published_observations_are_idempotent_and_owner_scoped(self):
+        repository = PostgresRuns(self.database_url)
+        async with repository.pool:
+            await repository.migrate()
+            await repository.enqueue("Student importer", "Validate upload columns.", self.request, "portfolio")
+        event = ProducerTrace.project({
+            "scope": {"kind": "run", "id": self.request.run_id}, "step_id": "fixture-evidence",
+            "agent": "kb", "kind": "tool_call", "tool": "search", "ts": "2026-12-05T12:00:00Z",
+            "latency_ms": 12, "hits": 4, "query": "Sensitive text excluded from the projection",
+        })
+        baseline = Snapshot.model_validate_json(
+            (FIXTURE.parents[2] / "data/evaluation/live-baseline-v1.json").read_bytes(),
+        )
+        summary = drift_summary(compare(baseline, baseline, "fixture-drift"), baseline)
+        self.assertEqual((await asyncio.to_thread(publish, self.database_url, [event], summary))["steps_inserted"], 1)
+        repeated = await asyncio.to_thread(publish, self.database_url, [event], summary)
+        self.assertEqual(repeated, {"steps_inserted": 0, "steps_skipped": 1, "drift_reports_inserted": 0})
+        service = agentops_app(self.database_url)
+        route = f"/runs/{self.request.run_id}/trace"
+        async with (
+            service.router.lifespan_context(service),
+            httpx2.AsyncClient(base_url="http://agentops", transport=httpx2.ASGITransport(app=service)) as client,
+        ):
+            body = (await client.get(route, headers=self.headers)).raise_for_status()
+            self.assertEqual(body.json()["producer_steps"][0]["evidence_count"], 4)
+            self.assertNotIn("Sensitive text", body.text)
+            self.assertEqual((await client.get(route, headers={"X-Run-Owner": str(uuid4())})).status_code, 404)
+            dashboard = (await client.get("/metrics", headers=self.headers)).raise_for_status().json()
+            self.assertEqual(dashboard["corpus_drift"]["index_revision"], baseline.index_revision)
 
     async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
         repository = PostgresRuns(self.database_url)

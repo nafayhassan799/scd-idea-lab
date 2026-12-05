@@ -3,9 +3,11 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from contracts.challenge import CompletedChallenge
+from contracts.producer_trace import ProducerTrace, Tag
+from contracts.trends import Revision
 from contracts.validation import RunEvent, RunStatus
 from contracts.verdict import (
     Contract,
@@ -44,6 +46,7 @@ class RunTrace(Contract):
     events: list[TraceStep]
     challenges: list[CompletedChallenge]
     verdict: VerdictFingerprint | None
+    producer_steps: list[ProducerTrace] = Field(default_factory=list)
 
 
 class BudgetMetrics(Contract):
@@ -64,6 +67,15 @@ class AgentLatency(Contract):
     p95_ms: Amount
 
 
+class CorpusDriftSummary(Contract):
+    run_id: Tag
+    observed_at: AwareDatetime
+    index_revision: Revision
+    baseline_index_revision: Revision
+    warnings: Count
+    critical: Count
+
+
 class MetricsDashboard(Contract):
     run_counts: dict[RunStatus, Count]
     verdict_counts: dict[Decision, Count]
@@ -73,6 +85,7 @@ class MetricsDashboard(Contract):
     verdict_cache_misses: Count = 0
     latency: list[AgentLatency]
     recent_runs: list[ObservedRun]
+    corpus_drift: CorpusDriftSummary | None = None
 
 
 class ReplayResult(Contract):

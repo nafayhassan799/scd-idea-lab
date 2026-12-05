@@ -15,6 +15,7 @@ from contracts.producer_trace import ProducerTrace
 from contracts.scouting import Scope, StepId
 from contracts.verdict import Contract
 from jobs.evaluation import behavior, drift, quality, retrieval, verdict
+from jobs.evaluation.publish import drift_summary, publish, read_input
 from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
 from jobs.scoring_model.artifacts import sha256, write_json
@@ -262,6 +263,10 @@ def parser() -> argparse.ArgumentParser:
     traces = commands.add_parser("project-traces")
     traces.add_argument("input", type=Path)
     traces.add_argument("--output", type=Path, required=True)
+    observations = commands.add_parser("publish-observations")
+    observations.add_argument("--traces", type=Path)
+    observations.add_argument("--drift-report", type=Path)
+    observations.add_argument("--snapshot", type=Path)
     return cli
 
 
@@ -283,6 +288,20 @@ def main() -> None:
             return
         case "project-traces":
             project_trace(args.input, args.output)
+            return
+        case "publish-observations":
+            if bool(args.drift_report) != bool(args.snapshot) or not (args.traces or args.drift_report):
+                raise ValueError("Provide projected traces and/or both a live drift report and snapshot.")
+            events = [
+                ProducerTrace.model_validate_json(line)
+                for line in read_input(args.traces).decode("utf-8-sig").splitlines()
+                if line.strip()
+            ] if args.traces else []
+            summary = drift_summary(
+                drift.Report.model_validate_json(read_input(args.drift_report)),
+                drift.Snapshot.model_validate_json(read_input(args.snapshot)),
+            ) if args.drift_report else None
+            print(json.dumps(publish(os.environ["AGENTOPS_WRITE_DATABASE_URL"], events, summary)))
             return
     scope = Scope(kind="job", id=args.run_id)
     started = time.monotonic()

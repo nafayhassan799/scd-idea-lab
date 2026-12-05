@@ -9,6 +9,7 @@ import httpx2
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from contracts.challenge import CheckClaim
 from contracts.knowledge import SearchHit, SearchResponse
 from contracts.scouting import Scope
 from contracts.trends import AnalyticsState
@@ -22,6 +23,9 @@ from contracts.validation_scoring import (
     verdict_payload,
 )
 from contracts.verdict import Decision, Dimension, EvidenceItem, ScoredDimension
+from services.critic.main import app as critic_app
+from services.orchestrator.challenges import review
+from services.orchestrator.live import LiveServices
 from services.source_api import MAX_BODY
 from services.validation_scorers import competition, demand, feasibility, risk
 from services.validation_scorers.evidence import EvidenceReader, Observation
@@ -158,6 +162,30 @@ class WorkerTests(TestCase):
 
 
 class RunnerTests(IsolatedAsyncioTestCase):
+    async def test_live_challenge_is_defended_on_the_same_evidence_and_unreviewed_after_drift(self):
+        mock = MockKnowledge()
+        async with httpx2.AsyncClient(base_url="http://kb:8000", transport=httpx2.MockTransport(mock)) as kb:
+            m9 = create_app(EvidenceReader(kb), token=TOKEN)
+            live = LiveServices("http://validation", TOKEN, "http://tools", "", "")
+            request = ValidationRequest.model_validate({
+                **proposal().model_dump(), "evidence": {"retrieval_queries": ["expense exports"]},
+            })
+            async with (
+                m9.router.lifespan_context(m9),
+                httpx2.AsyncClient(transport=httpx2.ASGITransport(app=m9)) as scorer,
+                httpx2.AsyncClient(base_url="http://critic", transport=httpx2.ASGITransport(app=critic_app)) as critic,
+            ):
+                original = await live.score(scorer, request)
+                slot = original.verdict_request.scores[0]
+                self.assertIsInstance(slot, ScoredDimension)
+                claim = CheckClaim(score=slot, evidence=[
+                    item for item in original.verdict_request.evidence if item.evidence_id in slot.evidence_ids
+                ])
+                reproduced = await live.audit(scorer, request, original, slot)
+                self.assertEqual((await review(critic, claim, live=True, reproduced=reproduced)).outcome, "supported")
+                mock.drift = True
+                self.assertIsNone(await live.audit(scorer, request, original, slot))
+
     async def test_partial_failure_and_real_parallel_workers(self):
         started = set()
         together = asyncio.Event()

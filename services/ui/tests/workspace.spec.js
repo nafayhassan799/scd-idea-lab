@@ -38,7 +38,7 @@ test('live validation waits for public search approval and shows verified citati
   await expect(verdict.getByRole('form', { name: 'Live scope revision' })).toBeVisible();
 });
 
-test('live verdict supports a citation challenge and a what-if revision', async ({ page }) => {
+test('live verdict supports a what-if revision using indexed evidence', async ({ page }) => {
   test.skip(process.env.SCD_LIVE_VALIDATION_TEST !== '1', 'Requires the live services and an indexed corpus');
   test.setTimeout(60_000);
   await registerAndSaveProfile(page);
@@ -49,8 +49,6 @@ test('live verdict supports a citation challenge and a what-if revision', async 
   await page.getByLabel('Core feature').fill('expense tracking');
   await page.getByRole('button', { name: 'Run validation' }).click();
   const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
-  await verdict.getByRole('button', { name: /Challenge .* claim/ }).first().click({ timeout: 25_000 });
-  await expect(verdict.getByText('Claim defended', { exact: true })).toBeVisible({ timeout: 12_000 });
   const edit = verdict.getByRole('form', { name: 'Live scope revision' });
   await edit.getByLabel('Core feature').fill('expense approvals');
   await edit.getByRole('button', { name: 'Apply as next version' }).click();

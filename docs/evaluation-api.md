@@ -40,4 +40,11 @@ The fixture harness runs existing production handlers against controlled observa
 python -m jobs.evaluation project-traces collected.jsonl --output projected.jsonl
 ```
 
-This is an export and ingestion contract for Nafay's existing AgenticOps runtime. It does not require changes to the dashboard, the owner-scoped event persistence or its replay contract. The runtime ingestion wiring and Jenkins delivery remain integration tasks.
+Once the orchestrator has applied the application migrations, an operator can publish the projected file using a writable application database connection provided in `AGENTOPS_WRITE_DATABASE_URL`. Only known validation run IDs are linked to student traces. The import deduplicates by run and step ID. The read-only AgenticOps service displays the steps to the run owner and includes measured service latency in that owner's dashboard. Job-scoped events remain in their original reports.
+
+```powershell
+python -m jobs.evaluation publish-observations --traces projected.jsonl
+python -m jobs.evaluation publish-observations --drift-report drift.json --snapshot snapshot.json
+```
+
+A corpus drift publication requires the matching snapshot from a live M6 capture. The dashboard shows the latest published observation time, compared revisions, and severity counts. Keep the detailed drift report with the evaluation artifacts. Publishing is an operator step after capture and can be run again safely.

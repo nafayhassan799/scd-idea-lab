@@ -47,6 +47,11 @@ function Metrics({ data }) {
           </table></div>}
       </section>
     </div>
+    {data.corpus_drift && <section className="panel monitor-selector" aria-label="Corpus drift">
+      <PanelHeading title="Corpus drift" detail={time.format(new Date(data.corpus_drift.observed_at))} />
+      <p>Index {data.corpus_drift.index_revision} · Baseline {data.corpus_drift.baseline_index_revision}</p>
+      <p>{data.corpus_drift.critical} critical findings · {data.corpus_drift.warnings} warnings</p>
+    </section>}
   </>;
 }
 
@@ -76,6 +81,21 @@ function Trace({ trace, replay, result, replaying, error, openVerdict }) {
         <td>{event.duration_ms == null ? '—' : `${number(event.duration_ms)} ms`}</td>
       </tr>)}</tbody>
     </table></div>
+    {trace.producer_steps?.length > 0 && <div className="trace-reviews">
+      <h3>Service steps</h3>
+      <div className="table-scroll"><table className="trace-table">
+        <thead><tr><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Operation</th><th scope="col">Latency</th></tr></thead>
+        <tbody>{trace.producer_steps.map((step) => <tr key={step.step_id}>
+          <td>{time.format(new Date(step.ts))}</td>
+          <td>{agents[step.agent] || step.agent}</td>
+          <td><strong>{step.tool}{step.status && ` · ${step.status}`}</strong>
+            {[step.model, step.rubric_version, step.prompt_version, step.index_revision, step.budget_status]
+              .filter(Boolean).map((detail, index) => <small key={index}>{detail}</small>)}
+          </td>
+          <td>{step.status === 'reused' ? '—' : `${number(step.latency_ms)} ms`}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </div>}
     {trace.challenges.length > 0 && <div className="trace-reviews">
       <h3>Claim reviews</h3>
       <ul>{trace.challenges.map(({ review, duration_ms: duration }) => <li key={review.dimension}>
