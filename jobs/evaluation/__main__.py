@@ -17,9 +17,10 @@ from contracts.verdict import Contract
 from jobs.evaluation import behavior, drift, quality, retrieval, verdict
 from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
-from jobs.scoring_model.artifacts import write_json
+from jobs.scoring_model.artifacts import sha256, write_json
 from jobs.scoring_model.dataset import DATA
 from jobs.scoring_model.evaluate import metrics, observe, select
+from jobs.scoring_model.human import load_reviews
 from jobs.scoring_model.human import template as scorer_template
 from jobs.scoring_model.prompts import rubrics
 from jobs.scoring_model.train import check_split
@@ -93,6 +94,28 @@ def fixture(args: argparse.Namespace) -> tuple[list[Gate], dict]:
     return checks, results
 
 
+def verified_scoring_review(report: dict, review_path: Path | None) -> bool:
+    """Accept academic references only after validating the actual files and cohort."""
+    if review_path is None:
+        return False
+    try:
+        dataset = DATA / "v1"
+        rows = check_split(dataset, "test")
+        expected = [row.example_id for row in rows]
+        selected = report.get("selected_ids")
+        if (len(expected) != 60 or len(set(expected)) != 60 or not isinstance(selected, list)
+                or len(selected) != 60 or len(set(selected)) != 60 or set(selected) != set(expected)):
+            return False
+        if (report.get("reference") != "student_checked_heldout" or report.get("split") != "test"
+                or report.get("test_sha256") != sha256(dataset / "test.jsonl")
+                or report.get("split_sha256") != sha256(dataset / "test.jsonl")
+                or report.get("review_sha256") != sha256(review_path)):
+            return False
+        return len(load_reviews(rows, review_path)) == 60
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
 def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
     cases = [row for row in verdict.load_scenarios() if row.partition == "final"]
     reference = verdict.read_labels(args.verdict_reviews, cases)
@@ -102,8 +125,7 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
     with retrieval.internal_client(os.environ["EVAL_KB_URL"], "kb", os.environ["KB_API_TOKEN"]) as client:
         retrieval_result = retrieval.measure(client, sources, scope, args.parent_step)
     scoring = read(args.scoring_report)
-    human_scoring = (scoring.get("reference") == "student_checked_heldout"
-                     and len(scoring.get("selected_ids", [])) == 60 and scoring.get("review_sha256"))
+    human_scoring = verified_scoring_review(scoring, args.scoring_reviews)
     results = {"retrieval": retrieval_result, "verdict": verdict.measure(cases, reference), "scoring": scoring,
                "index_revision": retrieval_result["index_revision"]}
     return [
@@ -114,9 +136,8 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
              detail="Two independent decisions and reconciliation supplied for every final verdict case."),
         Gate(name="human_scoring_review", category="academic", status="pass" if human_scoring else "pending",
              detail="All 60 independent scoring labels are required for academic reporting."),
-        Gate(name="hosted_model_comparison", category="academic",
-             status="pass" if human_scoring and "hosted" in scoring.get("models", {}) else "pending",
-             detail="Requires observed hosted results under a separately authorized M5 budget."),
+        Gate(name="hosted_model_comparison", category="academic", status="pending",
+             detail="Pending: attributable hosted measurements and independently verified M5 usage are not implemented."),
     ], results
 
 
@@ -198,6 +219,8 @@ def parser() -> argparse.ArgumentParser:
     work["full"].add_argument("--verdict-reviews", type=Path, required=True)
     work["full"].add_argument("--retrieval-input", type=Path, required=True, nargs=2)
     work["full"].add_argument("--scoring-report", type=Path, required=True)
+    work["full"].add_argument("--scoring-reviews", type=Path,
+                              help="Actual completed held-out student review file, checked against the report.")
     work["drift"].add_argument("--baseline", type=Path, required=True)
     work["drift"].add_argument("--current", type=Path, required=True)
     for option in ("baseline", "retrieval-report", "scoring-report", "scoring-cases", "verdict-report"):
