@@ -13,6 +13,7 @@ from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
 from contracts.discovery import DiscoverInput, DiscoveryRecord, Proposal
+from contracts.discussion_approval import DiscussionPlan
 from contracts.producer_trace import ProducerTrace
 from contracts.validation import RunStatus, ValidateInput
 from contracts.validation_scoring import EvidenceRequest
@@ -23,7 +24,7 @@ from services.agentops.main import create_app as agentops_app
 from services.orchestrator.discovery import ValidationCandidate
 from services.orchestrator.live import LIVE_BUDGET, LiveServices, requests
 from services.orchestrator.main import create_app
-from services.orchestrator.repository import MIGRATIONS, PostgresRuns
+from services.orchestrator.repository import MIGRATIONS, GuidanceConflict, PostgresRuns
 from services.profiles.repository import PostgresAccounts
 from services.verdict.engine import evaluate
 from services.verdict.rules import load_rules
@@ -221,6 +222,34 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
             self.assertEqual((await client.get(route, headers={"X-Run-Owner": str(uuid4())})).status_code, 404)
             dashboard = (await client.get("/metrics", headers=self.headers)).raise_for_status().json()
             self.assertEqual(dashboard["corpus_drift"]["index_revision"], baseline.index_revision)
+
+    async def test_discussion_decision_binds_owner_run_and_immutable_scope(self):
+        repository = PostgresRuns(self.database_url)
+        plan = DiscussionPlan.model_validate({
+            "scope": {"kind": "run", "id": self.request.run_id}, "topic": "scheduling",
+            "card_id": "card-fixture", "product_source_id": "source-fixture",
+            "targets": [{"operation": "github_issue", "repository": "fixture/product", "number": 7}],
+        })
+        async with repository.pool:
+            await repository.migrate()
+            async with repository.pool.connection() as connection:
+                await repository.insert_run(connection, "Fixture", "Fixture idea", self.request, "live",
+                                            status=RunStatus.WAITING_APPROVAL)
+                await connection.execute("INSERT INTO live_validation (run_id,scoring_request) VALUES (%s,%s)",
+                                         (UUID(self.request.run_id), Jsonb({})))
+            self.assertFalse(await repository.stage_discussion_approval(uuid4(), plan))
+            self.assertTrue(await repository.stage_discussion_approval(self.owner, plan))
+            self.assertTrue(await repository.stage_discussion_approval(self.owner, plan))
+            with self.assertRaises(GuidanceConflict):
+                await repository.stage_discussion_approval(self.owner, plan.model_copy(update={"topic": "other"}))
+            run_id = UUID(self.request.run_id)
+            self.assertFalse(await repository.decide_discussion_approval(run_id, uuid4(), "approve", plan.fingerprint()))
+            with self.assertRaises(GuidanceConflict):
+                await repository.decide_discussion_approval(run_id, self.owner, "approve", "0" * 64)
+            self.assertTrue(await repository.decide_discussion_approval(run_id, self.owner, "approve", plan.fingerprint()))
+            self.assertTrue(await repository.decide_discussion_approval(run_id, self.owner, "approve", plan.fingerprint()))
+            with self.assertRaises(GuidanceConflict):
+                await repository.decide_discussion_approval(run_id, self.owner, "decline", plan.fingerprint())
 
     async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
         repository = PostgresRuns(self.database_url)
