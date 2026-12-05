@@ -189,8 +189,12 @@ def route(request: FetchRequest) -> tuple[Source, str]:
     match request.operation:
         case "hn_show":
             return "hackernews", "/v0/showstories.json"
-        case "hn_item":
+        case "hn_item" | "hn_comment":
             return "hackernews", f"/v0/item/{request.item_id}.json"
+        case "github_issue":
+            if request.repository.split("/")[1] in {".", ".."}:
+                raise SourceFailure("invalid_request")
+            return "github", f"/repos/{request.repository}/issues/{request.number}"
         case "github_search":
             params = urlencode({"q": f"{request.query} is:public", "per_page": request.limit, "page": request.page})
             return "github", f"/search/repositories?{params}"
@@ -213,6 +217,17 @@ def normalize(request: FetchRequest, body: object, now: datetime) -> SourceBatch
     if request.operation == "hn_item":
         item = hn_item(body, request.item_id, now)
         return SourceBatch(source=source, fetched_at=now, records=[item] if item else [])
+    if request.operation == "github_issue":
+        # Discussion observations are never passed to the product-record indexer.
+        from services.tools.discussions import github_issue
+
+        discussion = github_issue(body, request.repository, request.number, request.topic, now)
+        return SourceBatch(source=source, fetched_at=now, discussions=[discussion] if discussion else [])
+    if request.operation == "hn_comment":
+        from services.tools.discussions import hn_comment
+
+        comment = hn_comment(body, request.item_id, request.topic, now)
+        return SourceBatch(source=source, fetched_at=now, discussions=[comment] if comment else [])
     key = "items" if request.operation == "github_search" else "objects"
     if not isinstance(body, dict) or not isinstance(body.get(key), list):
         raise SourceFailure("invalid_upstream")
