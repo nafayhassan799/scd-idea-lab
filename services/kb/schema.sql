@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS knowledge.discussion_evidence (
     url text NOT NULL,
     topic text NOT NULL,
     independent_id text NOT NULL,
+    reviewed_origin text,
     statement text NOT NULL,
     fingerprint text NOT NULL,
     published_at timestamptz NOT NULL,
@@ -103,7 +104,9 @@ CREATE TABLE IF NOT EXISTS knowledge.discussion_evidence (
         setweight(to_tsvector('english', quote), 'B')
     ) STORED
 );
+ALTER TABLE knowledge.discussion_evidence ADD COLUMN IF NOT EXISTS reviewed_origin text;
 CREATE INDEX IF NOT EXISTS kb_discussion_cards ON knowledge.discussion_evidence (card_id);
+CREATE INDEX IF NOT EXISTS kb_discussion_reviewed_origins ON knowledge.discussion_evidence (reviewed_origin);
 CREATE INDEX IF NOT EXISTS kb_discussion_statements ON knowledge.discussion_evidence (statement);
 CREATE INDEX IF NOT EXISTS kb_discussion_fts ON knowledge.discussion_evidence USING gin (document);
 
