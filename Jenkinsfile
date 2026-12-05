@@ -82,7 +82,7 @@ pipeline {
                         withEnv(["IMAGE_NAME=${image.name}", "IMAGE_FILE=${image.file}", "IMAGE_TARGET=${image.target}"]) {
                             sh '''set -eu
                                 tag="localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT"
-                                if [ -n "$IMAGE_TARGET" ]; then docker build -f "$IMAGE_FILE" --target "$IMAGE_TARGET" -t "$tag" .; else docker build -f "$IMAGE_FILE" -t "$tag" .; fi
+                                if [ -n "${IMAGE_TARGET:-}" ]; then docker build -f "$IMAGE_FILE" --target "$IMAGE_TARGET" -t "$tag" .; else docker build -f "$IMAGE_FILE" -t "$tag" .; fi
                                 test "$(docker image inspect --format '{{.Config.User}}' "$tag")" = 10001
                             '''
                         }
