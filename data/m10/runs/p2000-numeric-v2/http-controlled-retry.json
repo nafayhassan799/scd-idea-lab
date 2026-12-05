@@ -1,0 +1,22 @@
+{
+  "transport": "Production M10 HTTP handler through ASGI",
+  "case": "family-cb4b88e86dec-competition",
+  "first_generation": "Injected malformed JSON",
+  "second_generation": "Actual selected CUDA adapter with production corrective instruction",
+  "retry_count": 1,
+  "latency_ms": 9458,
+  "route": "local_tuned",
+  "http_status": 200,
+  "prediction": {
+    "schema_version": "1",
+    "dimension": "competition",
+    "rubric_version": "m9-validation-v1",
+    "model": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+    "score": 1.0,
+    "confidence": 0.48,
+    "reason": "The two active tools are both used by universities.",
+    "evidence_ids": [
+      "ev-1"
+    ]
+  }
+}

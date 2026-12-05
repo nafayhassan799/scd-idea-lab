@@ -26,7 +26,7 @@ Use the [blinded scoring worksheet](../data/m10/v1/review.md), then transfer eac
 
 ```powershell
 python -m jobs.evaluation scoring-template --output scoring-hand-checks.json
-python -m jobs.scoring_model.evaluate --split test --reviews scoring-hand-checks.json --adapter .idea-lab-data/m10/adapter-numeric-v2 --output .idea-lab-data/m10/human-eval
+python -m jobs.scoring_model.evaluate --split test --reviews scoring-hand-checks.json --adapter .idea-lab-data/m10/adapter-numeric-v2/step-75 --output .idea-lab-data/m10/human-eval
 ```
 
 A real hosted comparison requires an approved provider and budget through M5. The code and fixture suite do not create those credentials or use provider credits.

@@ -47,3 +47,23 @@ The same seed, model, data and settings completed 56 updates on 112 candidate ex
 ```
 
 The extended merge completed and both weight shards were verified in `.idea-lab-data/m10/merged-56`. Its expected identity is `qwen2.5-1.5b-m10-merged-20e456c736820322`. [Extended adapter manifest](../data/m10/runs/p2000-56/adapter-manifest.json) · [Loss trace](../data/m10/runs/p2000-56/training.jsonl) · [Merged manifest and checksums](../data/m10/runs/p2000-56/merged-manifest.json)
+
+## Phase 6 corrective experiment
+
+The Phase 5 compact results showed a decision-learning failure as well as a form error. The 56-step model emitted null scores on all twelve compact cases, including six numeric reference cases. Five of its abstentions included citations. This occurred before the generation ceiling. The token audit checked all 300 training rows. All separately tokenized prompts and completions matched the pinned full chat-template token sequence through the response EOS. The causal slice aligns the final prompt logit with the first completion token, and all prompt-only targets remain masked.
+
+The training set contains 240 numerical and 60 abstention labels, with eligible citations present on every numerical label. All abstention labels have empty eligible sets. `ev-1` occurs in all 240 scored examples, consistent with repeated synthetic evidence patterns. Only 1,800 of 14,830 completion tokens encode score or confidence values. In Phase 5 these positions had the same weight as JSON syntax, IDs and explanatory prose. Weak or contrary evidence often supports a low numeric anchor, yet the original instruction made this distinction less explicit. These are plausible contributing factors. Neither this audit nor the combined experiment isolates a single causal factor. The initial data remain synthetic and repetitive. The same frozen datasets and rubric version are retained.
+
+The corrective prompt `m10-structured-rubric-v2` distinguishes an unfavorable anchor from insufficient evidence and requires mutually exclusive citation shapes. The objective applies eight times the token weight to score and confidence values, including null on qualifying abstentions. All other completion tokens retain unit weight. Inference still generates the score. The output validator rejects missing or invented citations and malformed abstentions. No numerical result is injected by the decoder.
+
+```powershell
+& $scdModelPy -m jobs.scoring_model.train --output .idea-lab-data/m10/adapter-numeric-v2 --prompt-version m10-structured-rubric-v2 --decision-weight 8 --accumulation 2 --checkpoint-step 75 --validation-examples 12
+```
+
+The Quadro P2000 completed all 150 updates and all 300 examples in 1,257.78 seconds using the same pinned CUDA 11.8 and PyTorch 2.7.1 environment. The run used NF4 double quantization, float32 quantized computation, rank 8, alpha 16, `q_proj` and `v_proj`, AdamW at 0.0002, seed 20261205 and a 1,024-token limit. The maximum observed prompt plus completion was 841 tokens. Peak allocated VRAM was 1.34 GiB, reserved VRAM 1.42 GiB and sampled process RSS 558.77 MiB. The monitor observed 85°C during the run. Before training the laptop reported 2.29 GiB free system RAM and 14.02 GiB available on D:.
+
+Weighted validation loss decreased from 1.60558 to 0.31629 on the same twelve validation rows. Mean weighted step loss was 0.53932, and the first and last steps measured 1.87083 and 0.22154. The weighted loss scale differs from Phase 5. Checkpoint selection uses generated validation decisions. The final adapter SHA-256 is `eaf68d1001f7d086a45e21cac262e5a954386e15126903859ec1b48698f010c4`. The midpoint is saved separately at `.idea-lab-data/m10/adapter-numeric-v2/step-75`.
+
+The selected midpoint saw 150 examples and has SHA-256 `63f44df27a93e5dcb1f4bae21ebf1f9f2a67fb361fbeced83db65ecd7dcf5c21`. Its authenticated adapter identity is `qwen2.5-1.5b-m10-63f44df27a93e5dc`. [Full adapter manifest](../data/m10/runs/p2000-numeric-v2/adapter-manifest.json) · [Midpoint manifest](../data/m10/runs/p2000-numeric-v2/midpoint-manifest.json) · [Loss trace](../data/m10/runs/p2000-numeric-v2/training.jsonl) · [Selection and metrics](model-evaluation.md#phase-6-selection-protocol)
+
+The selected adapter alone was merged to `.idea-lab-data/m10/merged-numeric-v2`. The verified two-shard float16 artifact uses ID `qwen2.5-1.5b-m10-merged-63f44df27a93e5dc`. All Phase 5 weights and both corrective adapter checkpoints remain separate. [Selected merged manifest and shard hashes](../data/m10/runs/p2000-numeric-v2/merged-manifest.json)
