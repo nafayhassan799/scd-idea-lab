@@ -1,5 +1,6 @@
 -r services/verdict/requirements.txt
 -r services/profiles/requirements.txt
 -r services/scouts/requirements.txt
+-r services/kb/requirements.txt
 mypy==2.4.1
 ruff==0.17.6
