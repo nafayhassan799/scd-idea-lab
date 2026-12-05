@@ -1,9 +1,9 @@
-﻿"""Provenance and safety boundary for non-product discussion evidence."""
+"""Provenance and safety boundary for non-product discussion evidence."""
 
 from datetime import UTC, datetime
 from unittest import TestCase
 
-from jobs.ingestion.discussion import github_issue, hn_comment
+from services.tools.discussions import github_issue, hn_comment
 
 NOW = datetime(2026, 12, 5, tzinfo=UTC)
 TEXT = "Recurring bookings move across time zones and make schedules difficult to trust."

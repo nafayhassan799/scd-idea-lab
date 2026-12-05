@@ -25,6 +25,7 @@ from services.source_api import (
     bearer,
     valid_token,
 )
+from services.tools.discussion_allowlist import load_reviewed
 from services.tools.fetcher import Fetcher
 from services.tools.hosted import HostedLedger, HostedProvider, PriceCeilings
 from services.tools.state import Store
@@ -54,8 +55,10 @@ def create_app(
         try:
             store = Store(state_db)
             transport = PublicTransport()
-            application.state.fetcher = Fetcher(store, transport, github_token)
-        except (OSError, sqlite3.Error):
+            allowlist_path = os.getenv("TOOLS_DISCUSSION_ALLOWLIST", "")
+            discussion_allowlist = load_reviewed(Path(allowlist_path)) if allowlist_path else frozenset()
+            application.state.fetcher = Fetcher(store, transport, github_token, discussion_allowlist=discussion_allowlist)
+        except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
             application.state.fetcher = None
         if hosted is None and transport is not None and os.getenv("TOOLS_HOSTED_ENABLED", "0") == "1":
             key = os.getenv("TOOLS_GROQ_API_KEY", "")
