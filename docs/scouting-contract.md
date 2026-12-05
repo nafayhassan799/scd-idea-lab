@@ -28,12 +28,12 @@ M3 should enroll the scope before scouting, pause on `approval_required` or `bud
 
 | Operation | Parameters | Fixed provider route |
 | --- | --- | --- |
-| `hn_show` | `limit` 1–20, default 3 | `hacker-news.firebaseio.com/v0/showstories.json` |
+| `hn_show` | `limit` 1–20, default 3, `offset` 0–199, default 0 | `hacker-news.firebaseio.com/v0/showstories.json` |
 | `hn_item` | `item_id`, positive JSON integer | `hacker-news.firebaseio.com/v0/item/{id}.json` |
-| `github_search` | `query`, `limit` 1–20 | `api.github.com/search/repositories`, forces `is:public` |
+| `github_search` | `query`, `limit` 1–20, `page` 1–5, default 1 | `api.github.com/search/repositories`, forces `is:public` |
 | `npm_search` | `query`, `limit` 1–20, `offset` 0–200, default 0 | `registry.npmjs.org/-/v1/search` |
 
-The query accepts 2–80 characters made of letters, numbers, spaces, underscores and hyphens, starting with a letter or number. Send public search keywords. Deep tier, a limit over 5, and npm pagination require approval even when a caller requests standard tier. The standard allowance can be smaller than a full scout request. Use a smaller limit or fewer sources when a run has little headroom.
+The query accepts 2–80 characters made of letters, numbers, spaces, underscores and hyphens, starting with a letter or number. Send public search keywords. Deep tier, a limit over 5, and proceeding past the first page of any source require approval even when a caller requests standard tier. Scouts accepts optional `hn_offset`, `github_page`, and `npm_offset` for those pages. The standard allowance can be smaller than a full scout request. Use a smaller limit or fewer sources when a run has little headroom.
 
 Fetch success returns `scope`, `step_id`, `source`, `status`, `cache_hit`, `fetched_at`, `records`, `item_ids`, `dropped_count`, `has_more` and `warning`. `hn_show` supplies item IDs for separately budgeted fetches. The other operations supply normalized records. Status `fresh` includes cached data within its TTL. Stale data keeps its original timestamps and carries the error that caused fallback. Expired data can be served for a further 24 hours on timeout, outage or rate limiting. A successful empty result returns an empty list.
 

@@ -9,4 +9,5 @@
 .env.*
 *.pdf
 .scd-tools
+.idea-lab-data
 **/*.sqlite3*

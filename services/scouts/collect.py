@@ -53,7 +53,12 @@ class Scouts:
         deadline = started + SCOUT_SECONDS
         step_id = uuid4().hex
         limit = request.limit_per_source
-        tier: Tier = "deep" if limit > 5 or (source == "npm" and request.npm_offset > 0) else "standard"
+        paged = {
+            "hackernews": request.hn_offset > 0,
+            "github": request.github_page > 1,
+            "npm": request.npm_offset > 0,
+        }
+        tier: Tier = "deep" if limit > 5 or paged[source] else "standard"
 
         def fetch(operation: FetchRequest) -> FetchResponse:
             remaining = deadline - time.monotonic()
@@ -72,7 +77,7 @@ class Scouts:
                 if source == "github":
                     search = GitHubSearch(
                         operation="github_search", scope=request.scope, parent_step=step_id,
-                        tier=tier, query=request.query, limit=limit,
+                        tier=tier, query=request.query, limit=limit, page=request.github_page,
                     )
                 else:
                     search = NpmSearch(
@@ -103,7 +108,7 @@ class Scouts:
     ) -> ScoutSource:
         feed = fetch(HackerNewsFeed(
             operation="hn_show", scope=request.scope, parent_step=step_id,
-            tier=tier, limit=request.limit_per_source,
+            tier=tier, limit=request.limit_per_source, offset=request.hn_offset,
         ))
         records: list[PublicRecord] = []
         errors: list[ServiceError] = [feed.warning] if feed.warning else []

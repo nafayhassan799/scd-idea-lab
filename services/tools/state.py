@@ -89,7 +89,10 @@ class Store:
             raise SourceFailure("budget_unregistered")
         explicit_deep = request.tier == "deep"
         large_batch = request.operation != "hn_item" and request.limit > 5
-        paged = request.operation == "npm_search" and request.offset > 0
+        paged = (
+            (request.operation in {"hn_show", "npm_search"} and request.offset > 0)
+            or (request.operation == "github_search" and request.page > 1)
+        )
         if (explicit_deep or large_batch or paged) and row["approval_id"] is None:
             raise SourceFailure("approval_required")
         return row
