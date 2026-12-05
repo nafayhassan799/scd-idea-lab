@@ -128,9 +128,14 @@ pipeline {
                 // Fail before changing anything unless all integration workloads exist.
                 sh '''set -eu
                     for name in tools scouts kb trends validation model; do kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" >/dev/null; done
+                    : > delivery-results/changed-deployments.txt
                     for name in tools scouts kb trends validation model; do
                         ref=$(sed 's|^localhost:15000/|registry:5000/|' "delivery-results/digest-$name.txt")
+                        kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" -o json > "delivery-results/before-$name.json"
+                        current=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["template"]["spec"]["containers"] if c["name"]=="app"))' "delivery-results/before-$name.json")
+                        if [ "$current" = "$ref" ]; then continue; fi
                         kubectl --context idea-lab-p7 -n idea-validator set image "deployment/$name" "app=$ref"
+                        printf '%s\\n' "$name" >> delivery-results/changed-deployments.txt
                     done
                 '''
             }
@@ -154,8 +159,20 @@ pipeline {
             }
         }
     }
-    post { always {
-        sh 'docker rm -f "idea-lab-p7-delivery-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
-        archiveArtifacts artifacts: 'delivery-results/**', allowEmptyArchive: true
-    } }
+    post {
+        failure {
+            sh '''
+                if [ -s delivery-results/changed-deployments.txt ]; then
+                    tac delivery-results/changed-deployments.txt | while read -r name; do
+                        kubectl --context idea-lab-p7 -n idea-validator rollout undo "deployment/$name" || echo "Rollback failed: $name"
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status "deployment/$name" --timeout=180s || echo "Rollback not ready: $name"
+                    done > delivery-results/rollback.log 2>&1
+                fi
+            '''
+        }
+        always {
+            sh 'docker rm -f "idea-lab-p7-delivery-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
+            archiveArtifacts artifacts: 'delivery-results/**', allowEmptyArchive: true
+        }
+    }
 }
