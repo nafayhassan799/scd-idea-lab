@@ -146,6 +146,7 @@ def create_app(
             "schema_version": "1", "scope": request.scope.model_dump(), "parent_step": request.parent_step,
             "step_id": uuid4().hex, "agent": "kb", "kind": "tool_call", "tool": "search",
             "mode": request.mode, "index_revision": state, "latency_ms": elapsed, "cache_hit": hit,
+            "model_revision": runtime.embedder.version, "retrieval_version": RETRIEVAL_VERSION, "status": "completed",
             "hits": len(cached_hits), "ts": now.isoformat(),
         }), flush=True)
         return SearchResponse(

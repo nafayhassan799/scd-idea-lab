@@ -1,0 +1,484 @@
+{
+  "dataset_version": "m13-verdict-v1",
+  "provenance": "synthetic-rule-fixtures",
+  "cases": [
+    {
+      "case_id": "t01",
+      "family_id": "verdict-tool-share",
+      "title": "Tool checkout reminders",
+      "brief": "Two workshops need checkout reminders for shared workshop tools.",
+      "partition": "tuning",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Tool checkout reminders. Two workshops need checkout reminders for shared workshop tools.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Tool checkout reminders."
+      ],
+      "scores": [
+        4.2,
+        4.2,
+        4.2,
+        4.2,
+        4.2,
+        4.2
+      ],
+      "fixture_verdict": "GO"
+    },
+    {
+      "case_id": "t02",
+      "family_id": "verdict-bus-delay",
+      "title": "Shuttle status board",
+      "brief": "Published campus shuttle feeds already satisfy the same audience.",
+      "partition": "tuning",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Shuttle status board. Published campus shuttle feeds already satisfy the same audience.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Shuttle status board."
+      ],
+      "scores": [
+        1.9,
+        1.9,
+        1.9,
+        1.9,
+        1.9,
+        1.9
+      ],
+      "fixture_verdict": "NO-GO"
+    },
+    {
+      "case_id": "t03",
+      "family_id": "verdict-garden-rotation",
+      "title": "Garden rota",
+      "brief": "A narrow spring rota serves volunteers with one missing integration.",
+      "partition": "tuning",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Garden rota. A narrow spring rota serves volunteers with one missing integration.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Garden rota."
+      ],
+      "scores": [
+        3.15,
+        3.15,
+        3.15,
+        3.15,
+        3.15,
+        3.15
+      ],
+      "fixture_verdict": "PIVOT"
+    },
+    {
+      "case_id": "t04",
+      "family_id": "verdict-water-table",
+      "title": "Water refill map",
+      "brief": "One report describes an unmapped refill point.",
+      "partition": "tuning",
+      "platforms": [
+        "github"
+      ],
+      "evidence": [
+        "Synthetic project note for Water refill map. One report describes an unmapped refill point."
+      ],
+      "scores": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "fixture_verdict": "INSUFFICIENT_EVIDENCE",
+      "fixture_gate": "evidence"
+    },
+    {
+      "case_id": "t05",
+      "family_id": "verdict-lab-lending",
+      "title": "Lab cable lending dashboard",
+      "brief": "Delivery needs custom firmware and a new asset database.",
+      "partition": "tuning",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Lab cable lending dashboard. Delivery needs custom firmware and a new asset database.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 65 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Lab cable lending dashboard."
+      ],
+      "scores": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "fixture_verdict": "NO-GO",
+      "effort": 65,
+      "fixture_gate": "feasibility"
+    },
+    {
+      "case_id": "t06",
+      "family_id": "verdict-cafe-pickup",
+      "title": "Cafe pickup board",
+      "brief": "There is a working prototype and a small pilot group, near the threshold.",
+      "partition": "tuning",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Cafe pickup board. There is a working prototype and a small pilot group, near the threshold.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Cafe pickup board."
+      ],
+      "scores": [
+        3.5,
+        3.5,
+        3.5,
+        3.5,
+        3.5,
+        3.5
+      ],
+      "fixture_verdict": "GO"
+    },
+    {
+      "case_id": "f01",
+      "family_id": "verdict-rehearsal-slot",
+      "title": "Rehearsal slot allocator",
+      "brief": "Independent clubs report recurring room conflicts and tried the workflow.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Rehearsal slot allocator. Independent clubs report recurring room conflicts and tried the workflow.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Rehearsal slot allocator."
+      ],
+      "scores": [
+        4.6,
+        4.6,
+        4.6,
+        4.6,
+        4.6,
+        4.6
+      ],
+      "fixture_verdict": "GO"
+    },
+    {
+      "case_id": "f02",
+      "family_id": "verdict-archive-kiosk",
+      "title": "Museum kiosk archive",
+      "brief": "Existing public archive tools cover the target collection and workflow.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Museum kiosk archive. Existing public archive tools cover the target collection and workflow.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Museum kiosk archive."
+      ],
+      "scores": [
+        1.6,
+        1.6,
+        1.6,
+        1.6,
+        1.6,
+        1.6
+      ],
+      "fixture_verdict": "NO-GO"
+    },
+    {
+      "case_id": "f03",
+      "family_id": "verdict-orchard-log",
+      "title": "Orchard sample logger",
+      "brief": "Pilot operators need capture but have limited offline export support.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Orchard sample logger. Pilot operators need capture but have limited offline export support.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Orchard sample logger."
+      ],
+      "scores": [
+        3.1,
+        3.1,
+        3.1,
+        3.1,
+        3.1,
+        3.1
+      ],
+      "fixture_verdict": "PIVOT"
+    },
+    {
+      "case_id": "f04",
+      "family_id": "verdict-elder-help",
+      "title": "Community help request board",
+      "brief": "All reports came from one platform and lack cross-platform confirmation.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "github",
+        "github"
+      ],
+      "evidence": [
+        "Synthetic project note for Community help request board. All reports came from one platform and lack cross-platform confirmation.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Community help request board."
+      ],
+      "scores": [
+        4.8,
+        4.8,
+        4.8,
+        4.8,
+        4.8,
+        4.8
+      ],
+      "fixture_verdict": "INSUFFICIENT_EVIDENCE",
+      "fixture_gate": "evidence"
+    },
+    {
+      "case_id": "f05",
+      "family_id": "verdict-union-ballots",
+      "title": "Union ballot scanner",
+      "brief": "The local policy forbids capturing identifiable ballots in this workflow.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Union ballot scanner. The local policy forbids capturing identifiable ballots in this workflow.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Collection of identifiable ballots is explicitly prohibited."
+      ],
+      "scores": [
+        4.4,
+        4.4,
+        4.4,
+        4.4,
+        4.4,
+        4.4
+      ],
+      "fixture_verdict": "NO-GO",
+      "blocker": "Collection of identifiable ballots is explicitly prohibited.",
+      "fixture_gate": "risk"
+    },
+    {
+      "case_id": "f06",
+      "family_id": "verdict-skill-swap",
+      "title": "Skill swap reminders",
+      "brief": "The same student already shipped a tool with the same audience and features.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Skill swap reminders. The same student already shipped a tool with the same audience and features.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "The student has already released Existing skill swap reminders."
+      ],
+      "scores": [
+        4,
+        4,
+        2,
+        4,
+        4,
+        4
+      ],
+      "fixture_verdict": "NO-GO",
+      "duplicate": "Existing skill swap reminders",
+      "fixture_gate": "duplicate"
+    },
+    {
+      "case_id": "f07",
+      "family_id": "verdict-heritage-translation",
+      "title": "Heritage label helper",
+      "brief": "Several sources support the audience, but every score has weak confidence.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Heritage label helper. Several sources support the audience, but every score has weak confidence.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Heritage label helper."
+      ],
+      "scores": [
+        4.8,
+        4.8,
+        4.8,
+        4.8,
+        4.8,
+        4.8
+      ],
+      "fixture_verdict": "INSUFFICIENT_EVIDENCE",
+      "confidence": 0.39
+    },
+    {
+      "case_id": "f08",
+      "family_id": "verdict-busker-cues",
+      "title": "Busker cue sheet",
+      "brief": "The concept lies close to the GO threshold with uneven rubric support.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Busker cue sheet. The concept lies close to the GO threshold with uneven rubric support.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Busker cue sheet."
+      ],
+      "scores": [
+        4.3,
+        3.5,
+        3.5,
+        3.5,
+        3.5,
+        3.5
+      ],
+      "fixture_verdict": "GO"
+    },
+    {
+      "case_id": "f09",
+      "family_id": "verdict-chess-travel",
+      "title": "Chess club trip organizer",
+      "brief": "A working prototype needs 30 hours to deliver a grouped trip plan.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Chess club trip organizer. A working prototype needs 30 hours to deliver a grouped trip plan.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 30 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Chess club trip organizer."
+      ],
+      "scores": [
+        4.4,
+        4.4,
+        4.4,
+        4.4,
+        4.4,
+        4.4
+      ],
+      "fixture_verdict": "GO",
+      "hours": 50,
+      "effort": 30
+    },
+    {
+      "case_id": "f10",
+      "family_id": "verdict-chess-travel",
+      "title": "Chess club trip organizer",
+      "brief": "The same delivery scope uses the same 30-hour estimate; this profile has eight hours.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Chess club trip organizer. The same delivery scope uses the same 30-hour estimate; this profile has eight hours.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 30 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Chess club trip organizer."
+      ],
+      "scores": [
+        4.4,
+        4.4,
+        4.4,
+        4.4,
+        4.4,
+        4.4
+      ],
+      "fixture_verdict": "NO-GO",
+      "hours": 8,
+      "effort": 30,
+      "fixture_gate": "feasibility"
+    },
+    {
+      "case_id": "f11",
+      "family_id": "verdict-grant-checklist",
+      "title": "Grant form checklist",
+      "brief": "Records support the concept but no feasibility evidence supports a score.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Grant form checklist. Records support the concept but no feasibility evidence supports a score.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Grant form checklist."
+      ],
+      "scores": [
+        4,
+        4,
+        4,
+        null,
+        4,
+        4
+      ],
+      "fixture_verdict": "INSUFFICIENT_EVIDENCE"
+    },
+    {
+      "case_id": "f12",
+      "family_id": "verdict-chalk-stock",
+      "title": "Chalk stock tracker",
+      "brief": "A supported pilot has a severe differentiation weakness.",
+      "partition": "final",
+      "platforms": [
+        "github",
+        "hackernews",
+        "npm"
+      ],
+      "evidence": [
+        "Synthetic project note for Chalk stock tracker. A supported pilot has a severe differentiation weakness.",
+        "Independent synthetic reviewer describes the workflow and verifies the delivery estimate of 24 hours.",
+        "Independent synthetic source describes comparable options and the operating limits for Chalk stock tracker."
+      ],
+      "scores": [
+        5,
+        4,
+        1,
+        4,
+        4,
+        4
+      ],
+      "fixture_verdict": "PIVOT"
+    }
+  ]
+}

@@ -1,0 +1,586 @@
+{
+  "schema_version": "1",
+  "version": "m13-evaluation-v1",
+  "run_id": "phase6-integrated",
+  "parent_step": null,
+  "timestamp": "2026-12-05T12:20:15.217185Z",
+  "mode": "fixture",
+  "gates": [
+    {
+      "name": "verdict_rule_fixtures",
+      "category": "deterministic_ci",
+      "status": "pass",
+      "detail": "Rule-labelled fixtures in separate tuning and final partitions."
+    },
+    {
+      "name": "scorer_contract_and_citations",
+      "category": "deterministic_ci",
+      "status": "pass",
+      "detail": "Production M9 scorer over synthetic source observations."
+    },
+    {
+      "name": "recorded_behavior",
+      "category": "deterministic_ci",
+      "status": "pass",
+      "detail": "Real service logic with recorded transport and fault fixtures."
+    },
+    {
+      "name": "human_reference",
+      "category": "academic",
+      "status": "pending",
+      "detail": "Independent reviews and reconciled references are supplied separately."
+    },
+    {
+      "name": "synthetic_retrieval",
+      "category": "deterministic_ci",
+      "status": "pass",
+      "detail": "Pinned retrieval metric gate and verified fixture citations by mode."
+    }
+  ],
+  "results": {
+    "verdict": {
+      "rules_version": "initial-1",
+      "reference": "rule_fixture",
+      "examples": 12,
+      "hard_gates_correct": 12,
+      "unsupported_verdicts": 0,
+      "borderline_cases": [
+        "f08"
+      ],
+      "confusion": {
+        "GO": {
+          "GO": 3,
+          "PIVOT": 0,
+          "NO-GO": 0,
+          "INSUFFICIENT_EVIDENCE": 0
+        },
+        "PIVOT": {
+          "GO": 0,
+          "PIVOT": 2,
+          "NO-GO": 0,
+          "INSUFFICIENT_EVIDENCE": 0
+        },
+        "NO-GO": {
+          "GO": 0,
+          "PIVOT": 0,
+          "NO-GO": 4,
+          "INSUFFICIENT_EVIDENCE": 0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "GO": 0,
+          "PIVOT": 0,
+          "NO-GO": 0,
+          "INSUFFICIENT_EVIDENCE": 3
+        }
+      },
+      "per_class": {
+        "GO": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 3
+        },
+        "PIVOT": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 2
+        },
+        "NO-GO": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 4
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 3
+        }
+      },
+      "agreement": 1.0,
+      "false_go_on_no_go": 0,
+      "reference_no_go": 4,
+      "false_go_rate": 0.0,
+      "false_abstentions": 0,
+      "cases": [
+        {
+          "case_id": "f01",
+          "reference": "GO",
+          "predicted": "GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 92.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f02",
+          "reference": "NO-GO",
+          "predicted": "NO-GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 32.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f03",
+          "reference": "PIVOT",
+          "predicted": "PIVOT",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 62.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f04",
+          "reference": "INSUFFICIENT_EVIDENCE",
+          "predicted": "INSUFFICIENT_EVIDENCE",
+          "gate": "evidence",
+          "expected_fixture_gate": "evidence",
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f05",
+          "reference": "NO-GO",
+          "predicted": "NO-GO",
+          "gate": "risk",
+          "expected_fixture_gate": "risk",
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f06",
+          "reference": "NO-GO",
+          "predicted": "NO-GO",
+          "gate": "duplicate",
+          "expected_fixture_gate": "duplicate",
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f07",
+          "reference": "INSUFFICIENT_EVIDENCE",
+          "predicted": "INSUFFICIENT_EVIDENCE",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": null,
+          "confidence": 0.453,
+          "score": 96.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f08",
+          "reference": "GO",
+          "predicted": "GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "BORDERLINE",
+          "confidence": 0.81,
+          "score": 72.4,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f09",
+          "reference": "GO",
+          "predicted": "GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 88.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f10",
+          "reference": "NO-GO",
+          "predicted": "NO-GO",
+          "gate": "feasibility",
+          "expected_fixture_gate": "feasibility",
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f11",
+          "reference": "INSUFFICIENT_EVIDENCE",
+          "predicted": "INSUFFICIENT_EVIDENCE",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "f12",
+          "reference": "PIVOT",
+          "predicted": "PIVOT",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 74.0,
+          "unsupported_verdict": false
+        }
+      ],
+      "predictions": {
+        "GO": 3,
+        "NO-GO": 4,
+        "PIVOT": 2,
+        "INSUFFICIENT_EVIDENCE": 3
+      }
+    },
+    "verdict_tuning": {
+      "rules_version": "initial-1",
+      "reference": "rule_fixture",
+      "examples": 6,
+      "hard_gates_correct": 6,
+      "unsupported_verdicts": 0,
+      "borderline_cases": [
+        "t06"
+      ],
+      "confusion": {
+        "GO": {
+          "GO": 2,
+          "PIVOT": 0,
+          "NO-GO": 0,
+          "INSUFFICIENT_EVIDENCE": 0
+        },
+        "PIVOT": {
+          "GO": 0,
+          "PIVOT": 1,
+          "NO-GO": 0,
+          "INSUFFICIENT_EVIDENCE": 0
+        },
+        "NO-GO": {
+          "GO": 0,
+          "PIVOT": 0,
+          "NO-GO": 2,
+          "INSUFFICIENT_EVIDENCE": 0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "GO": 0,
+          "PIVOT": 0,
+          "NO-GO": 0,
+          "INSUFFICIENT_EVIDENCE": 1
+        }
+      },
+      "per_class": {
+        "GO": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 2
+        },
+        "PIVOT": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 1
+        },
+        "NO-GO": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 2
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "reference_count": 1
+        }
+      },
+      "agreement": 1.0,
+      "false_go_on_no_go": 0,
+      "reference_no_go": 2,
+      "false_go_rate": 0.0,
+      "false_abstentions": 0,
+      "cases": [
+        {
+          "case_id": "t01",
+          "reference": "GO",
+          "predicted": "GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 84.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "t02",
+          "reference": "NO-GO",
+          "predicted": "NO-GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 38.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "t03",
+          "reference": "PIVOT",
+          "predicted": "PIVOT",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "STABLE",
+          "confidence": 0.81,
+          "score": 63.0,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "t04",
+          "reference": "INSUFFICIENT_EVIDENCE",
+          "predicted": "INSUFFICIENT_EVIDENCE",
+          "gate": "evidence",
+          "expected_fixture_gate": "evidence",
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "t05",
+          "reference": "NO-GO",
+          "predicted": "NO-GO",
+          "gate": "feasibility",
+          "expected_fixture_gate": "feasibility",
+          "gate_matches": true,
+          "stability": null,
+          "confidence": null,
+          "score": null,
+          "unsupported_verdict": false
+        },
+        {
+          "case_id": "t06",
+          "reference": "GO",
+          "predicted": "GO",
+          "gate": null,
+          "expected_fixture_gate": null,
+          "gate_matches": true,
+          "stability": "BORDERLINE",
+          "confidence": 0.81,
+          "score": 70.0,
+          "unsupported_verdict": false
+        }
+      ],
+      "predictions": {
+        "GO": 2,
+        "NO-GO": 2,
+        "PIVOT": 1,
+        "INSUFFICIENT_EVIDENCE": 1
+      }
+    },
+    "behavior": {
+      "version": "m13-behavior-v1",
+      "scenarios": [
+        {
+          "case_id": "m4-tool-selection-empty-and-outage",
+          "test": "tests.test_source_services.SourceServiceTests.test_scouts_use_m5_auth_and_survive_empty_and_unavailable_sources",
+          "boundary": "real M4 service with recorded M5 transport",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m5-unauthorized-budget-tool",
+          "test": "tests.test_source_services.SourceServiceTests.test_fetch_credential_cannot_authorize_allowance",
+          "boundary": "real M5 HTTP handler with a local SQLite ledger",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m5-budget-exhaustion",
+          "test": "tests.test_source_services.SourceServiceTests.test_explicit_budget_exhaustion_and_cache_step_count",
+          "boundary": "real M5 handler and budget ledger with recorded source",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m5-approval-required-and-granted",
+          "test": "tests.test_source_services.SourceServiceTests.test_deep_request_requires_approval_before_contact_even_in_standard_tier",
+          "boundary": "real M5 handler and ledger with recorded approval and source",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m5-source-timeout",
+          "test": "tests.test_source_services.SourceServiceTests.test_a_bad_hn_link_and_one_timed_out_item_preserve_other_records",
+          "boundary": "real source collection logic with a recorded timeout",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m5-poisoned-source",
+          "test": "tests.test_source_services.SourceServiceTests.test_m5_discards_instructions_and_private_response_fields",
+          "boundary": "real M5 normalization with recorded upstream text",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m10-invalid-json-and-fabricated-id",
+          "test": "tests.test_scoring_model.M10Tests.test_malformed_and_inadmissible_outputs_get_one_correction",
+          "boundary": "real M10 service with recorded model output",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m10-timeout",
+          "test": "tests.test_scoring_model.AsyncIntegrationTests.test_timeout_does_not_release_active_generation_slot",
+          "boundary": "real M10 concurrency boundary with a delayed fixture",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m10-hosted-unavailable",
+          "test": "tests.test_scoring_model.AsyncIntegrationTests.test_hosted_success_denial_unavailable_and_invalid_output",
+          "boundary": "real M10 fallback handler with recorded M5 replies",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m10-identity",
+          "test": "tests.test_scoring_model.AsyncIntegrationTests.test_m9_requires_authorized_route_and_keeps_m11_citations",
+          "boundary": "real M9 identity validation against a stubbed M10 reply",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m10-evidence-instructions",
+          "test": "tests.test_scoring_model.M10Tests.test_untrusted_instruction_is_data_and_empty_admission_skips_model",
+          "boundary": "real M10 prompt/admission path with recorded generation",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m9-partial-worker",
+          "test": "tests.test_validation_scorers.RunnerTests.test_partial_failure_and_real_parallel_workers",
+          "boundary": "real concurrent runner with a failing scorer fixture",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m9-copied-evidence",
+          "test": "tests.test_validation_scorers.WorkerTests.test_demand_distinguishes_duplicates_contradictions_and_listing_claims",
+          "boundary": "real M9 evidence rules with synthetic cross-platform copies",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m5-hosted-budget-control",
+          "test": "tests.test_scoring_model.HostedLedgerTests.test_budget_requires_prior_approval_and_declines_overrun",
+          "boundary": "real M5 hosted ledger with a recorded provider",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m3-approve-once",
+          "test": "tests.test_accounts_integration.AccountsIntegrationTests.test_guided_run_pauses_and_only_records_an_approved_search_once",
+          "boundary": "real orchestrator HTTP and persistence with recorded search",
+          "status": "pass",
+          "recorded": true
+        },
+        {
+          "case_id": "m3-decline",
+          "test": "tests.test_accounts_integration.AccountsIntegrationTests.test_decline_and_other_audience_continue_without_recorded_search",
+          "boundary": "real orchestrator HTTP and persistence with recorded search",
+          "status": "pass",
+          "recorded": true
+        }
+      ],
+      "passed": 16,
+      "total": 16
+    },
+    "scoring": {
+      "examples": 12,
+      "reference_scored": 6,
+      "reference_abstained": 6,
+      "valid_json": 12,
+      "schema_and_citation_valid": 12,
+      "valid_citation_outputs": 12,
+      "citation_outputs_checked": 12,
+      "reference_supporting_citations": 2,
+      "predicted_citations": 2,
+      "matched_score_pairs": 2,
+      "numeric_predictions": 2,
+      "numeric_coverage": 0.3333,
+      "invalid_citation_outputs": 0,
+      "mae_on_matched_score_pairs": 1.0,
+      "within_one_count_on_all_reference_scored": 1,
+      "correct_abstentions": 6,
+      "invalid_or_wrong_abstention_status": 4,
+      "median_latency_ms": 7.19,
+      "input_tokens_observed": 0,
+      "output_tokens_observed": 0,
+      "tokens_measured_outputs": 0,
+      "external_cost_usd": 0
+    },
+    "retrieval": {
+      "cards": 24,
+      "fixture_sha256": "281f85f161cbdb39212df769eb1b6c04e327128631637f9058ee96aa80ac8069",
+      "metrics": {
+        "hybrid": {
+          "citation_integrity": 1.0,
+          "citations_checked": 87,
+          "citations_verified": 87,
+          "mean_source_diversity": 1,
+          "median_latency_ms": 75.14,
+          "mrr_at_5": 0.975,
+          "ndcg_at_5": 0.96458,
+          "precision_at_5": 0.26,
+          "recall_at_5": 1.0
+        },
+        "keyword": {
+          "citation_integrity": 1.0,
+          "citations_checked": 47,
+          "citations_verified": 47,
+          "mean_source_diversity": 0.95,
+          "median_latency_ms": 28.13,
+          "mrr_at_5": 0.916667,
+          "ndcg_at_5": 0.898635,
+          "precision_at_5": 0.24,
+          "recall_at_5": 0.925
+        },
+        "vector": {
+          "citation_integrity": 1.0,
+          "citations_checked": 83,
+          "citations_verified": 83,
+          "mean_source_diversity": 1,
+          "median_latency_ms": 36.28,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.993696,
+          "precision_at_5": 0.25,
+          "recall_at_5": 0.975
+        }
+      },
+      "model_revision": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:model_quint8_avx2.onnx:masked-mean-l2-v1",
+      "provenance": "Synthetic content and AI-proposed relevance labels. Student review pending.",
+      "queries": 20,
+      "retrieval_version": "fts-cosine-rrf-v1"
+    }
+  }
+}

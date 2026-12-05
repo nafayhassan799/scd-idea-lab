@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: evaluation-fixture
+spec:
+  activeDeadlineSeconds: 180
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app: evaluation-fixture}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: evaluation
+          image: idea-lab/evaluation:local
+          args: [fixture, --run-id, "$(RUN_ID)", --output, "/reports/$(RUN_ID)"]
+          env:
+            - name: RUN_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.uid}
+          volumeMounts:
+            - {name: reports, mountPath: /reports}
+            - {name: temp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 200m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: reports
+          persistentVolumeClaim: {claimName: evaluation-reports}
+        - name: temp
+          emptyDir: {sizeLimit: 64Mi}

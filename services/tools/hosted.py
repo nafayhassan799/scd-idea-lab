@@ -5,7 +5,9 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from math import ceil
+from uuid import uuid4
 
 from pydantic import ValidationError
 
@@ -141,10 +143,14 @@ class HostedProvider:
         cached = False
         response = None
         status = "failed"
+        budget_status = "not_admitted"
+        failure = None
         try:
             response = self.ledger.reserve(request, input_limit + request.max_output_tokens, budgeted, self.clock())
+            budget_status = "reserved"
             if response is not None:
                 cached, status = True, "succeeded"
+                budget_status = "cached"
                 return response
             try:
                 response = self.dispatch(request, budgeted)
@@ -154,15 +160,20 @@ class HostedProvider:
             self.ledger.finish(request, response)
             status = "succeeded"
             return response
+        except SourceFailure as exc:
+            failure = exc.error.code
+            raise
         finally:
             print(json.dumps({
                 "schema_version": "1", "scope": request.scope.model_dump(), "parent_step": request.parent_step,
-                "step_id": request.request_id, "agent": "tools", "kind": "tool_call", "tool": "hosted_inference",
+                "step_id": uuid4().hex, "request_id": request.request_id, "agent": "tools",
+                "kind": "tool_call", "tool": "hosted_inference",
                 "model": HOSTED_MODEL, "status": status, "cache_hit": cached,
+                "budget_status": budget_status, "error": failure, "ts": datetime.fromtimestamp(self.clock(), UTC).isoformat(),
                 "latency_ms": round((time.monotonic() - started) * 1000),
-                "tokens_in": response.input_tokens if response else None,
-                "tokens_out": response.output_tokens if response else None,
-                "accounted_usd_micros": response.accounted_usd_micros if response else None,
+                "tokens_in": response.input_tokens if response and not cached else None,
+                "tokens_out": response.output_tokens if response and not cached else None,
+                "accounted_usd_micros": 0 if cached else response.accounted_usd_micros if response else None,
             }), flush=True)
 
     def dispatch(self, request: HostedInference, reservation: int) -> HostedResponse:

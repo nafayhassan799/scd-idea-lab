@@ -227,6 +227,10 @@ Regenerate the 420 synthetic rubric candidates with `python -m jobs.scoring_mode
 
 Add `docker-compose.model.yml` to the Phase 4 Compose files and configure the model token and artifact paths locally. M10 readiness requires the verified artifact and its expected model ID. The [API and fallback guide](docs/scoring-model-api.md) details the disabled-by-default M5 provider, budget approval, and offline runtime. See the [evaluation protocol](docs/model-evaluation.md) and [Phase 5 handoff](context.md#phase-5-handoff) for verification.
 
+## M13 evaluation and post-ingestion drift
+
+Run `python -m jobs.evaluation fixture --output .idea-lab-data/evaluation/fixture` for deterministic local checks. Pass the isolated M6 retrieval report with `--retrieval-report` to verify its ranking and citations. The [evaluation guide](docs/evaluation-api.md), [drift policy](docs/drift.md), [student checklist](docs/student-evaluation.md) and [evaluation Jobs](k8s/evaluation/README.md) describe the full reference workflow and the Phase 7 scheduler boundary.
+
 ## Run services without Docker
 
 With a local Postgres instance, install the development requirements below, then open a separate PowerShell terminal for each API process from the project root. The profiles service applies migrations at startup.

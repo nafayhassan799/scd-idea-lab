@@ -167,6 +167,8 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
             "index_revision": data.state.index_revision if data.state else None,
             "scoring_backend": app.state.runner.backend.version if worker != "evidence" else None,
             "models": models or [],
+            "model": models[0] if models and len(models) == 1 else None,
+            "model_revision": data.state.model_revision if data.state else None,
             "rubric_version": RUBRIC_VERSION, "status": status, "latency_ms": latency,
             "evidence_count": len(data.hits), "independent_sources": metadata.independent_sources,
             "retrieval_calls": data.searches if worker == "evidence" else 0,

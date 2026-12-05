@@ -1,2 +1,3 @@
 data/m10/v1/* text eol=lf
 data/m10/runs/** text eol=lf
+data/evaluation/** text eol=lf
