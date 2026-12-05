@@ -1,0 +1,35 @@
+services:
+  model:
+    image: scd-model:${SCD_MODEL_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: services/scoring_model/Dockerfile
+    environment:
+      MODEL_API_TOKEN: ${MODEL_API_TOKEN:?Set MODEL_API_TOKEN}
+      MODEL_DEPLOYMENT_ID: ${MODEL_DEPLOYMENT_ID:-m10-service-v1}
+      MODEL_EXPECTED_ID: ${MODEL_EXPECTED_ID:-}
+      MODEL_ARTIFACT_DIR: ${MODEL_ARTIFACT_DIR:-}
+      MODEL_BASE_DIR: /model/base
+      MODEL_DEVICE: cpu
+    volumes:
+      - "${M10_ARTIFACT_ROOT:-.idea-lab-data/m10}:/model:ro"
+    networks:
+      - model-internal
+    mem_limit: 8g
+    cpus: 4
+  validation:
+    environment:
+      VALIDATION_BACKEND: ${VALIDATION_BACKEND:-deterministic}
+      VALIDATION_MODEL_URL: http://model:8000
+      MODEL_API_TOKEN: ${MODEL_API_TOKEN:?Set MODEL_API_TOKEN}
+      MODEL_DEPLOYMENT_ID: ${MODEL_DEPLOYMENT_ID:-m10-service-v1}
+      MODEL_EXPECTED_ID: ${MODEL_EXPECTED_ID:-}
+      VALIDATION_MODEL_WORKER_SECONDS: ${VALIDATION_MODEL_WORKER_SECONDS:-55}
+      VALIDATION_ALLOW_HOSTED_MODEL: ${VALIDATION_ALLOW_HOSTED_MODEL:-0}
+    networks:
+      - validation-internal
+      - model-internal
+
+networks:
+  model-internal:
+    internal: true

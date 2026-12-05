@@ -1,0 +1,24 @@
+services:
+  model:
+    environment:
+      MODEL_HOSTED_ENABLED: ${MODEL_HOSTED_ENABLED:-0}
+      MODEL_TOOLS_URL: http://tools:8000
+      TOOLS_INFERENCE_TOKEN: ${TOOLS_INFERENCE_TOKEN:-}
+    networks:
+      - model-internal
+      - hosted-model-internal
+  tools:
+    environment:
+      TOOLS_HOSTED_ENABLED: ${TOOLS_HOSTED_ENABLED:-0}
+      TOOLS_INFERENCE_TOKEN: ${TOOLS_INFERENCE_TOKEN:-}
+      TOOLS_GROQ_API_KEY: ${TOOLS_GROQ_API_KEY:-}
+      TOOLS_HOSTED_INPUT_MICROS_PER_MILLION: ${TOOLS_HOSTED_INPUT_MICROS_PER_MILLION:-}
+      TOOLS_HOSTED_OUTPUT_MICROS_PER_MILLION: ${TOOLS_HOSTED_OUTPUT_MICROS_PER_MILLION:-}
+    networks:
+      - scout-internal
+      - scout-egress
+      - hosted-model-internal
+
+networks:
+  hosted-model-internal:
+    internal: true

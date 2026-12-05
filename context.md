@@ -1,6 +1,6 @@
 # Idea Lab implementation handoff
 
-Read this first at the start of each phase. The current update is under [Phase 4 handoff](#phase-4-handoff). Sections A–K and the Phase 2 and Phase 3 handoffs preserve the earlier work.
+Read this first at the start of each phase. The current update is under [Phase 5 handoff](#phase-5-handoff). Sections A–K and the earlier phase handoffs preserve the previous work.
 
 ## A. Project overview
 
@@ -393,3 +393,29 @@ Host unittest discovery ran 92 cases with 72 passes and 20 external-integration 
 Complete M3 live dispatch, authorized additional evidence, M12 entailment review, M13 stage import and the final cluster checks with Nafay. The lexical baseline misses paraphrases and treats source-supplied claims conservatively. Planning effort and confidence are preliminary estimates. Multi-platform support and public market evidence remain sparse in the demonstrated case.
 
 Both students still independently author ten retrieval queries each, reconcile relevance judgments, and inspect corpus quality and niche coherence. Phase 5 requires at least 300 versioned scoring examples, at least 60 genuinely hand-checked examples, a disjoint evaluation split, and a distinct verdict-tuning dataset. Fine-tune a 1B–3B model with LoRA or QLoRA, compare base, tuned and hosted fallback on the same checked evaluation set, and keep hosted inference behind M5. The M9 backend contract and fixed rubric baseline are ready for that phase.
+
+## Phase 5 handoff
+
+Phase 5 runs on `feat/irtaza-model-finetuning` from the verified Phase 4 head `f3766d4093e99a2132d2cbe520b0c05cdef06776`. [Issue #15](https://github.com/nafayhassan799/scd-idea-lab/issues/15) tracks M10 and M10t. The preceding [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) remains open with 19 successful checks. The repository-local author is Irtaza Abid and the GitHub CLI identity was verified as `izumi622`.
+
+### Formal approval recheck
+
+Irtaza authorized formal approvals following the AI-assisted reviews, conditional on a PR being ready for review and free of blocking defects. On 2026-12-05 all five still had draft status, the same heads as Phase 4, green CI, and their previous COMMENT reviews. No approval was submitted and no PR was merged.
+
+| Draft PR | Rechecked head | Checks passed | Outstanding finding |
+| --- | --- | ---: | --- |
+| [#1](https://github.com/nafayhassan799/scd-idea-lab/pull/1#pullrequestreview-6202191523) | `4148cc068d0ee8a00b43640a2121c972738dbef1` | 11 | Proxy-aware authentication quota isolation |
+| [#2](https://github.com/nafayhassan799/scd-idea-lab/pull/2#pullrequestreview-6202191689) | `1a88c3804308711a5bbd4eff716df8d2e66b11c8` | 11 | Optional cold-key coalescing under load |
+| [#4](https://github.com/nafayhassan799/scd-idea-lab/pull/4#pullrequestreview-6202191930) | `cc62d1d5fa36111ac9b29afcfcd3f768101b64e1` | 12 | Separate quota memory from cache and add TLS before external deployment |
+| [#8](https://github.com/nafayhassan799/scd-idea-lab/pull/8#pullrequestreview-6202192129) | `2cc6ba227da5454e16ea6babd0fb209ff403e331` | 14 | Live approval admission and Scout CronJob |
+| [#10](https://github.com/nafayhassan799/scd-idea-lab/pull/10#pullrequestreview-6202192369) | `96eb2bf19fdde83047b1731800971be8853058b6` | 17 | Analytics ingress and separate credential when integrating the later M7 overlay |
+
+### Architecture, data, and operation
+
+M10 is a standalone internal service. It verifies a local adapter or merged artifact, applies the pinned tokenizer's chat template, validates every structured result, retries invalid local outputs once, and optionally asks M5 for approved hosted inference. M5 alone owns provider egress, credentials and spend enforcement. M9 can select an authenticated M10 client while retaining its deterministic mode. M11 continues to decide the verdict. The [API and fallback contract](docs/scoring-model-api.md), [ADR](docs/decisions/0006-verified-model-artifacts-and-hosted-budget.md), and `k8s/model/` document routes, budgets, secret names and the CPU rollout.
+
+The laptop has an i7-8850H (6 cores/12 threads), 15.81 GiB visible RAM (1.76 GiB free at capture), Quadro P2000 4,096 MiB (compute capability 6.1; driver 573.71), and 16.86 GiB C: / 11.19 GiB D: free at capture. Docker Desktop 28.3.2 runs Linux amd64 under WSL 2. The Qwen2.5‑1.5B‑Instruct checkpoint uses verified revision `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` and SHA‑256 `dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee`. The source is Apache‑2.0. Weights downloaded once to ignored `.idea-lab-data/m10/base`. [Full pin](data/m10/base-model.json) · [Training commands and notebook](docs/model-training.md)
+
+The 420 candidate examples are split by 70 families as 300 training, 60 validation and 60 held-out test. A separate six-family verdict-tuning set is unlabelled and excluded. The model labels are Codex-assisted and all evidence is synthetic. Exactly zero cases are currently hand-checked. The worksheet hides candidate labels and allocates 30 cases per student. [Split hashes](data/m10/v1/manifest.json) · [Independent worksheet](data/m10/v1/review.md)
+
+Build and evaluate from the repo root with the pinned requirements and the [exact training workflow](docs/model-training.md). The training logs, served artifact IDs and actual evaluated results are recorded below as verified. The training baseline stays separate from paid or hosted provider operations.
