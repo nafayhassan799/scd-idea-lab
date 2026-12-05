@@ -35,3 +35,15 @@ On 2026-12-05, CUDA 11.8 and PyTorch `2.7.1+cu118` ran on the Quadro P2000. The 
 The first, final and mean step training losses were 1.39130, 0.78658 and 0.97354. Validation loss moved from 1.20601 to 0.67719. CUDA peak allocated memory was 1.32 GiB and peak reserved memory was 1.36 GiB. Sampled process RSS peaked at 416 MiB. The 4,372,840-byte adapter is stored in `.idea-lab-data/m10/adapter/adapter_model.safetensors`. Its SHA-256 is `e33dda021dc069ec499c8086c877aa78f3ea082dfe0c7ce5eb4d70a198781410`. The pilot used unreviewed synthetic candidates. Use the full-epoch command after student contributions and rubric adjudication.
 
 The pilot reloaded for GPU generation. PEFT merged it into two verified float16 SafeTensors shards totaling 3,087,466,592 bytes in `.idea-lab-data/m10/merged`. The serving ID is `qwen2.5-1.5b-m10-merged-e33dda021dc069ec`. [Adapter manifest](../data/m10/runs/p2000-pilot/adapter-manifest.json) · [Loss trace](../data/m10/runs/p2000-pilot/training.jsonl) · [Merged manifest and checksums](../data/m10/runs/p2000-pilot/merged-manifest.json)
+
+### Extended preliminary run
+
+The same seed, model, data and settings completed 56 updates on 112 candidate examples in 482.36 seconds. Mean training loss was 0.75537 and the final step was 0.40656. Loss on the same eight validation examples moved from 1.20601 to 0.42364. The GPU peak remained 1.32 GiB allocated and 1.36 GiB reserved. Sampled process RSS peaked at 387.68 MiB. The adapter is `.idea-lab-data/m10/adapter-56` and its weights have SHA-256 `20e456c73682032263384476e73f0b356145490648fb46d2e438acca9f64c0ab`. The two runs are separate checkpoints from the same base.
+
+```powershell
+& $scdModelPy -m jobs.scoring_model.train --output .idea-lab-data/m10/adapter-56 --max-steps 56 --accumulation 2 --validation-examples 8
+& $scdModelPy -m jobs.scoring_model.evaluate --models tuned --compact --device cuda --adapter .idea-lab-data/m10/adapter-56 --output .idea-lab-data/m10/eval-56 --timeout 45 --output-tokens 112
+& $scdModelPy -m jobs.scoring_model.merge --base .idea-lab-data/m10/base --adapter .idea-lab-data/m10/adapter-56 --output .idea-lab-data/m10/merged-56
+```
+
+The extended merge completed and both weight shards were verified in `.idea-lab-data/m10/merged-56`. Its expected identity is `qwen2.5-1.5b-m10-merged-20e456c736820322`. [Extended adapter manifest](../data/m10/runs/p2000-56/adapter-manifest.json) · [Loss trace](../data/m10/runs/p2000-56/training.jsonl) · [Merged manifest and checksums](../data/m10/runs/p2000-56/merged-manifest.json)
