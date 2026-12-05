@@ -14,10 +14,21 @@ pipeline {
         KB_EVAL_DATABASE_URL = "postgresql://kb:fixture-only@idea-lab-p7-eval-db-${BUILD_NUMBER}:5432/kb_eval"
     }
     stages {
+        stage('Initialize build results') {
+            steps {
+                script {
+                    env.RESULTS_READY = 'false'
+                    env.RESULTS_DIR = "p7-results/${env.JOB_NAME.replaceAll('[^A-Za-z0-9_.-]', '_')}/${env.BUILD_NUMBER}"
+                    dir(env.RESULTS_DIR) { deleteDir() }
+                    sh 'mkdir -p "$RESULTS_DIR"'
+                    env.RESULTS_READY = 'true'
+                }
+            }
+        }
         stage('Checkout') {
             steps {
                 checkout scm
-                sh 'git diff --exit-code; git diff --cached --exit-code; git rev-parse HEAD > evaluation-revision.txt'
+                sh 'git diff --exit-code; git diff --cached --exit-code; git rev-parse HEAD > ${RESULTS_DIR}/revision.txt'
             }
         }
         stage('Environment and disposable database') {
@@ -27,7 +38,7 @@ pipeline {
                     python3 --version
                     docker version
                     kubectl --context idea-lab-p7 get namespace idea-validator
-                    mkdir -p evaluation-results
+                    mkdir -p "$RESULTS_DIR"
                     python3 -m venv .venv-ci
                     .venv-ci/bin/pip install -r requirements-dev.txt
                     .venv-ci/bin/pip check
@@ -46,7 +57,7 @@ pipeline {
         }
         stage('Retrieval quality gate') {
             steps {
-                sh '.venv-ci/bin/python -m jobs.ingestion.evaluate --gate > evaluation-results/retrieval.json'
+                sh '.venv-ci/bin/python -m jobs.ingestion.evaluate --gate > ${RESULTS_DIR}/retrieval.json'
             }
         }
         stage('Verdict and behavior gates') {
@@ -54,13 +65,13 @@ pipeline {
                 sh '''
                     set -eu
                     .venv-ci/bin/python -m jobs.evaluation fixture \
-                      --retrieval-report evaluation-results/retrieval.json \
-                      --output evaluation-results/fixture --run-id "jenkins-nightly-${BUILD_NUMBER}"
+                      --retrieval-report ${RESULTS_DIR}/retrieval.json \
+                      --output ${RESULTS_DIR}/fixture --run-id "jenkins-nightly-${BUILD_NUMBER}"
                     .venv-ci/bin/python -m jobs.evaluation drift \
                       --baseline data/evaluation/drift-baseline-v1.json \
                       --current data/evaluation/drift-shift-v1.json \
-                      --output evaluation-results/controlled-drift --run-id "jenkins-drift-${BUILD_NUMBER}"
-                    printf '%s\\n' 'Live drift: pending until a live cluster corpus and authorized analytics endpoint are available.' > evaluation-results/live-drift-pending.txt
+                      --output ${RESULTS_DIR}/controlled-drift --run-id "jenkins-drift-${BUILD_NUMBER}"
+                    printf '%s\\n' 'Live drift: pending until a live cluster corpus and authorized analytics endpoint are available.' > ${RESULTS_DIR}/live-drift-pending.txt
                 '''
             }
         }
@@ -69,11 +80,11 @@ pipeline {
                 sh '''
                     set -eu
                     export EVAL_JOB="evaluation-jenkins-${BUILD_NUMBER}"
-                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]="registry:5000/idea-lab/evaluation@sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74"; yaml.safe_dump(p,open("evaluation-results/job.yaml","w"))'
-                    kubectl --context idea-lab-p7 -n idea-validator apply -f evaluation-results/job.yaml
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]="registry:5000/idea-lab/evaluation@sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74"; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/job.yaml","w"))'
+                    kubectl --context idea-lab-p7 -n idea-validator apply -f ${RESULTS_DIR}/job.yaml
                     kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
-                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > evaluation-results/kubernetes-job.log
-                    kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > evaluation-results/kubernetes-pod.json
+                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > ${RESULTS_DIR}/kubernetes-job.log
+                    kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > ${RESULTS_DIR}/kubernetes-pod.json
                 '''
             }
         }
@@ -81,7 +92,7 @@ pipeline {
     post {
         always {
             sh 'docker rm -f "idea-lab-p7-eval-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
-            archiveArtifacts artifacts: 'evaluation-revision.txt,evaluation-results/**', allowEmptyArchive: true
+            script { if (env.RESULTS_READY == 'true') { archiveArtifacts artifacts: "${env.RESULTS_DIR}/**", allowEmptyArchive: true } }
         }
     }
 }

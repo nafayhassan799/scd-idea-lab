@@ -15,6 +15,17 @@ pipeline {
     options { timestamps(); timeout(time: 120, unit: 'MINUTES'); disableConcurrentBuilds(); skipDefaultCheckout() }
     environment { KB_MODEL_DIR = '/opt/idea-lab-model'; TOKENIZERS_PARALLELISM = 'false' }
     stages {
+        stage('Initialize build results') {
+            steps {
+                script {
+                    env.RESULTS_READY = 'false'
+                    env.RESULTS_DIR = "p7-results/${env.JOB_NAME.replaceAll('[^A-Za-z0-9_.-]', '_')}/${env.BUILD_NUMBER}"
+                    dir(env.RESULTS_DIR) { deleteDir() }
+                    sh 'mkdir -p "$RESULTS_DIR"'
+                    env.RESULTS_READY = 'true'
+                }
+            }
+        }
         stage('Checkout and verify commit') {
             steps {
                 script {
@@ -25,10 +36,9 @@ pipeline {
                 sh '''set -eu
                     git diff --exit-code
                     git diff --cached --exit-code
-                    rm -rf delivery-results
-                    mkdir -p delivery-results
-                    git rev-parse HEAD > delivery-results/revision.txt
-                    test "$(cat delivery-results/revision.txt)" = "$GIT_COMMIT"
+                    mkdir -p "$RESULTS_DIR"
+                    git rev-parse HEAD > ${RESULTS_DIR}/revision.txt
+                    test "$(cat ${RESULTS_DIR}/revision.txt)" = "$GIT_COMMIT"
                 '''
             }
         }
@@ -54,7 +64,7 @@ pipeline {
             steps {
                 sh '''set -eu
                     .venv-ci/bin/python -m unittest discover -s tests -v
-                    mkdir -p delivery-results/fixture
+                    mkdir -p ${RESULTS_DIR}/fixture
                     docker run -d --name "idea-lab-p7-delivery-db-${BUILD_NUMBER}" --network idea-lab-p7 --memory 512m \
                       -e POSTGRES_USER=kb -e POSTGRES_DB=kb_eval -e POSTGRES_PASSWORD=fixture-only \
                       pgvector/pgvector:0.8.2-pg17 >/dev/null
@@ -65,12 +75,12 @@ pipeline {
                     done
                     test "$ready" = 1
                     export KB_EVAL_DATABASE_URL="postgresql://kb:fixture-only@idea-lab-p7-delivery-db-${BUILD_NUMBER}:5432/kb_eval"
-                    .venv-ci/bin/python -m jobs.ingestion.evaluate --gate > delivery-results/retrieval.json
+                    .venv-ci/bin/python -m jobs.ingestion.evaluate --gate > ${RESULTS_DIR}/retrieval.json
                     if [ "$INJECT_FAILURE" = true ]; then
-                        .venv-ci/bin/python -c 'import json; p=json.load(open("data/evaluation/verdict-v1.json")); c=next(x for x in p["cases"] if x["partition"]=="final" and x["fixture_verdict"]=="GO"); c["fixture_verdict"]="NO_GO"; json.dump(p,open("delivery-results/false-go.json","w"))'
-                        .venv-ci/bin/python -m jobs.evaluation fixture --verdict-fixture delivery-results/false-go.json --retrieval-report delivery-results/retrieval.json --output delivery-results/fixture --run-id "jenkins-delivery-${BUILD_NUMBER}"
+                        .venv-ci/bin/python -c 'import json,os; p=json.load(open("data/evaluation/verdict-v1.json")); c=next(x for x in p["cases"] if x["partition"]=="final" and x["fixture_verdict"]=="GO"); c["fixture_verdict"]="NO_GO"; json.dump(p,open(os.environ["RESULTS_DIR"]+"/false-go.json","w"))'
+                        .venv-ci/bin/python -m jobs.evaluation fixture --verdict-fixture ${RESULTS_DIR}/false-go.json --retrieval-report ${RESULTS_DIR}/retrieval.json --output ${RESULTS_DIR}/fixture --run-id "jenkins-delivery-${BUILD_NUMBER}"
                     else
-                        .venv-ci/bin/python -m jobs.evaluation fixture --retrieval-report delivery-results/retrieval.json --output delivery-results/fixture --run-id "jenkins-delivery-${BUILD_NUMBER}"
+                        .venv-ci/bin/python -m jobs.evaluation fixture --retrieval-report ${RESULTS_DIR}/retrieval.json --output ${RESULTS_DIR}/fixture --run-id "jenkins-delivery-${BUILD_NUMBER}"
                     fi
                 '''
             }
@@ -100,7 +110,7 @@ pipeline {
                                   -v idea-lab-p7-trivy-cache:/root/.cache/ \
                                   aquasec/trivy@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
                                   image --no-progress --scanners vuln --severity CRITICAL --exit-code 1 --format json \
-                                  "localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT" > "delivery-results/trivy-$IMAGE_NAME.json"
+                                  "localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT" > "${RESULTS_DIR}/trivy-$IMAGE_NAME.json"
                             '''
                         }
                     }
@@ -114,9 +124,9 @@ pipeline {
                         withEnv(["IMAGE_NAME=${image.name}"]) {
                             sh '''set -eu
                                 tag="localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT"
-                                docker push "$tag" > "delivery-results/push-$IMAGE_NAME.log"
-                                docker image inspect --format '{{index .RepoDigests 0}}' "$tag" > "delivery-results/digest-$IMAGE_NAME.txt"
-                                grep -q '^localhost:15000/idea-lab/' "delivery-results/digest-$IMAGE_NAME.txt"
+                                docker push "$tag" > "${RESULTS_DIR}/push-$IMAGE_NAME.log"
+                                docker image inspect --format '{{index .RepoDigests 0}}' "$tag" > "${RESULTS_DIR}/digest-$IMAGE_NAME.txt"
+                                grep -q '^localhost:15000/idea-lab/' "${RESULTS_DIR}/digest-$IMAGE_NAME.txt"
                             '''
                         }
                     }
@@ -128,14 +138,14 @@ pipeline {
                 // Fail before changing anything unless all integration workloads exist.
                 sh '''set -eu
                     for name in tools scouts kb trends validation model; do kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" >/dev/null; done
-                    : > delivery-results/changed-deployments.txt
+                    : > ${RESULTS_DIR}/changed-deployments.txt
                     for name in tools scouts kb trends validation model; do
-                        ref=$(sed 's|^localhost:15000/|registry:5000/|' "delivery-results/digest-$name.txt")
-                        kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" -o json > "delivery-results/before-$name.json"
-                        current=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["template"]["spec"]["containers"] if c["name"]=="app"))' "delivery-results/before-$name.json")
+                        ref=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-$name.txt")
+                        kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" -o json > "${RESULTS_DIR}/before-$name.json"
+                        current=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["template"]["spec"]["containers"] if c["name"]=="app"))' "${RESULTS_DIR}/before-$name.json")
                         if [ "$current" = "$ref" ]; then continue; fi
                         kubectl --context idea-lab-p7 -n idea-validator set image "deployment/$name" "app=$ref"
-                        printf '%s\\n' "$name" >> delivery-results/changed-deployments.txt
+                        printf '%s\\n' "$name" >> ${RESULTS_DIR}/changed-deployments.txt
                     done
                 '''
             }
@@ -145,34 +155,34 @@ pipeline {
                 sh '''set -eu
                     for name in tools scouts kb trends validation model; do
                         kubectl --context idea-lab-p7 -n idea-validator rollout status "deployment/$name" --timeout=180s
-                        kubectl --context idea-lab-p7 -n idea-validator get pods -l "app=$name" -o json > "delivery-results/pods-$name.json"
-                        digest=$(sed 's/.*@//' "delivery-results/digest-$name.txt")
-                        .venv-ci/bin/python -c 'import json,sys; p=json.load(open(sys.argv[1])); d=sys.argv[2]; assert p["items"] and all(any(s.get("ready") and s.get("imageID", "").endswith(d) for s in x.get("status",{}).get("containerStatuses",[])) for x in p["items"] if not x["metadata"].get("deletionTimestamp"))' "delivery-results/pods-$name.json" "$digest"
+                        kubectl --context idea-lab-p7 -n idea-validator get pods -l "app=$name" -o json > "${RESULTS_DIR}/pods-$name.json"
+                        digest=$(sed 's/.*@//' "${RESULTS_DIR}/digest-$name.txt")
+                        .venv-ci/bin/python -c 'import json,sys; p=json.load(open(sys.argv[1])); d=sys.argv[2]; assert p["items"] and all(any(s.get("ready") and s.get("imageID", "").endswith(d) for s in x.get("status",{}).get("containerStatuses",[])) for x in p["items"] if not x["metadata"].get("deletionTimestamp"))' "${RESULTS_DIR}/pods-$name.json" "$digest"
                     done
                     export EVAL_JOB="evaluation-delivery-${BUILD_NUMBER}"
-                    export EVAL_IMAGE=$(sed 's|^localhost:15000/|registry:5000/|' delivery-results/digest-evaluation.txt)
-                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]=os.environ["EVAL_IMAGE"]; yaml.safe_dump(p,open("delivery-results/evaluation-job.yaml","w"))'
-                    kubectl --context idea-lab-p7 -n idea-validator apply -f delivery-results/evaluation-job.yaml
+                    export EVAL_IMAGE=$(sed 's|^localhost:15000/|registry:5000/|' ${RESULTS_DIR}/digest-evaluation.txt)
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]=os.environ["EVAL_IMAGE"]; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/evaluation-job.yaml","w"))'
+                    kubectl --context idea-lab-p7 -n idea-validator apply -f ${RESULTS_DIR}/evaluation-job.yaml
                     kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
-                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > delivery-results/evaluation-job.log
+                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > ${RESULTS_DIR}/evaluation-job.log
                 '''
             }
         }
     }
     post {
         failure {
-            sh '''
-                if [ -s delivery-results/changed-deployments.txt ]; then
-                    tac delivery-results/changed-deployments.txt | while read -r name; do
+            script { if (env.RESULTS_READY == 'true') { sh '''
+                if [ -s ${RESULTS_DIR}/changed-deployments.txt ]; then
+                    tac ${RESULTS_DIR}/changed-deployments.txt | while read -r name; do
                         kubectl --context idea-lab-p7 -n idea-validator rollout undo "deployment/$name" || echo "Rollback failed: $name"
                         kubectl --context idea-lab-p7 -n idea-validator rollout status "deployment/$name" --timeout=180s || echo "Rollback not ready: $name"
-                    done > delivery-results/rollback.log 2>&1
+                    done > ${RESULTS_DIR}/rollback.log 2>&1
                 fi
-            '''
+            ''' } }
         }
         always {
             sh 'docker rm -f "idea-lab-p7-delivery-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
-            archiveArtifacts artifacts: 'delivery-results/**', allowEmptyArchive: true
+            script { if (env.RESULTS_READY == 'true') { archiveArtifacts artifacts: "${env.RESULTS_DIR}/**", allowEmptyArchive: true } }
         }
     }
 }
