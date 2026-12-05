@@ -1,4 +1,4 @@
-﻿apiVersion: kustomize.config.k8s.io/v1beta1
+apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: idea-validator
 resources:
@@ -28,14 +28,26 @@ patches:
     target:
       kind: Deployment
       labelSelector: database=postgres
+  - patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: postgres
+      spec:
+        template:
+          spec:
+            securityContext:
+              runAsUser: 70
+              runAsGroup: 70
+              fsGroup: 70
 images:
-  - {name: idea-lab/ui, newName: registry:5000/idea-lab/ui, newTag: p7-browser-trial}
-  - {name: idea-lab/gateway, newName: registry:5000/idea-lab/gateway, newTag: p7-browser-trial}
-  - {name: idea-lab/profiles, newName: registry:5000/idea-lab/profiles, newTag: p7-browser-trial}
-  - {name: idea-lab/orchestrator, newName: registry:5000/idea-lab/orchestrator, newTag: p7-browser-trial}
-  - {name: idea-lab/verdict, newName: registry:5000/idea-lab/verdict, newTag: p7-browser-trial}
-  - {name: idea-lab/critic, newName: registry:5000/idea-lab/critic, newTag: p7-browser-trial}
-  - {name: idea-lab/ideation, newName: registry:5000/idea-lab/ideation, newTag: p7-browser-trial}
-  - {name: idea-lab/agentops, newName: registry:5000/idea-lab/agentops, newTag: p7-browser-trial}
-  - {name: postgres, newName: registry:5000/idea-lab/postgres, newTag: "17"}
-  - {name: redis, newName: registry:5000/idea-lab/redis, newTag: 7.4.7-alpine}
+  - {name: idea-lab/ui, newName: registry:5000/idea-lab/ui, digest: sha256:7ad3e61a72380f7ad43fcba389bdace548939eb19a6380fec95481933e2c06a3}
+  - {name: idea-lab/gateway, newName: registry:5000/idea-lab/gateway, digest: sha256:63f5ec60321cce0583cd6e83211abc086fa636d4215c5d9a81e8fcfa7ea4bb63}
+  - {name: idea-lab/profiles, newName: registry:5000/idea-lab/profiles, digest: sha256:b3deb122b0ab563cacfe906b3d0a1f5bd32dbe984ffbb7798ac1d97ecc080a92}
+  - {name: idea-lab/orchestrator, newName: registry:5000/idea-lab/orchestrator, digest: sha256:5ce68cd2629db63e190c06e5e0c44e74f6361026efbe3e5a431e137568231139}
+  - {name: idea-lab/verdict, newName: registry:5000/idea-lab/verdict, digest: sha256:a722d19d7f5df5366184e3274476e4cb89d328139c44395db4ecc55dfff6c6b6}
+  - {name: idea-lab/critic, newName: registry:5000/idea-lab/critic, digest: sha256:7c1d16e50e9bd4e91a98fc8b9ae05495330822715dd083e646a7e3a3f1a6f54d}
+  - {name: idea-lab/ideation, newName: registry:5000/idea-lab/ideation, digest: sha256:0722e7046fe817f61292852747050c340f70a3568a309e6bcc971cc9becea202}
+  - {name: idea-lab/agentops, newName: registry:5000/idea-lab/agentops, digest: sha256:1ce1873b909b7c019a328daa9e58cf6a631a5e88d132aa28e80827ca525786cc}
+  - {name: postgres, newName: registry:5000/idea-lab/postgres, digest: sha256:dfde0f6521158ca7ba926f6e2638e6e150216f9731665b11465d12383354a5d0}
+  - {name: redis, newName: registry:5000/idea-lab/redis, digest: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
