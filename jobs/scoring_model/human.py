@@ -34,7 +34,8 @@ def load_reviews(rows: list[Example], path: Path) -> list[Example]:
     result = []
     for index, row in enumerate(rows):
         review = by_id[row.example_id]
-        if review.reviewer != assigned(index) or not set(review.evidence_ids) <= set(row.task.qualifying_ids):
+        if (review.reviewer != assigned(index) or not review.notes.strip()
+                or not set(review.evidence_ids) <= set(row.task.qualifying_ids)):
             raise ValueError(f"Wrong assigned reviewer or unverifiable evidence for {row.example_id}.")
         target = BackendDecision(dimension=row.task.dimension, rubric_version=row.task.rubric_version,
                                  model="student-checked-reference", score=review.score, confidence=review.confidence,

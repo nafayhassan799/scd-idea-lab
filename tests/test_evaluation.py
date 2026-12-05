@@ -3,12 +3,21 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import MagicMock, patch
 
 from contracts.producer_trace import ProducerTrace
+from contracts.scouting import Scope
 from contracts.verdict import Decision
 from jobs.evaluation import drift, retrieval, verdict
-from jobs.evaluation.__main__ import EvaluationReport, project_trace
+from jobs.evaluation.__main__ import (
+    EvaluationReport,
+    full,
+    project_trace,
+    verified_scoring_review,
+)
+from jobs.scoring_model.artifacts import sha256
 from jobs.scoring_model.human import load_reviews, template
 from jobs.scoring_model.prompts import NUMERIC_PROMPT_VERSION, messages, rubrics
 from jobs.scoring_model.quality import check
@@ -77,6 +86,73 @@ class DriftTests(TestCase):
 
 
 class ReferenceAndTraceTests(TestCase):
+    def test_empty_hosted_result_and_forged_report_stay_pending(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "forged.json"
+            path.write_text(json.dumps({"reference": "student_checked_heldout", "selected_ids": ["same"] * 60,
+                                        "review_sha256": "invalid", "models": {"hosted": {}}}), encoding="utf-8")
+            args = SimpleNamespace(verdict_reviews=None, retrieval_input=[], scoring_report=path,
+                                   scoring_reviews=None, parent_step=None)
+            client = MagicMock()
+            with (patch.dict("os.environ", {"EVAL_KB_URL": "http://kb", "KB_API_TOKEN": "fixture"}),
+                  patch("jobs.evaluation.__main__.verdict.load_scenarios", return_value=[]),
+                  patch("jobs.evaluation.__main__.verdict.read_labels", return_value={}),
+                  patch("jobs.evaluation.__main__.verdict.measure", return_value={}),
+                  patch("jobs.evaluation.__main__.retrieval.read_submissions", return_value=[1, 2]),
+                  patch("jobs.evaluation.__main__.retrieval.internal_client", return_value=client),
+                  patch("jobs.evaluation.__main__.retrieval.measure", return_value={
+                      "index_revision": "fixture", "metrics": {"fixture": {"citation_integrity": 1}},
+                  })):
+                gates, _ = full(args, Scope(kind="job", id="controlled-repro"))
+            statuses = {gate.name: gate.status for gate in gates}
+            self.assertEqual(statuses["human_scoring_review"], "pending")
+            self.assertEqual(statuses["hosted_model_comparison"], "pending")
+
+    def test_academic_review_rejects_forged_cohorts_hashes_and_labels(self):
+        held = check_split(ROOT / "data" / "m10" / "v1", "test")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "controlled-reviews.json"
+            reviews = template(held)
+            for item, row in zip(reviews, held, strict=True):
+                item.update(score=row.target.score, confidence=row.target.confidence,
+                            evidence_ids=row.target.evidence_ids, notes="Controlled test reference")
+
+            def save() -> dict:
+                path.write_text(json.dumps(reviews), encoding="utf-8")
+                digest = sha256(ROOT / "data" / "m10" / "v1" / "test.jsonl")
+                return {"reference": "student_checked_heldout", "split": "test", "test_sha256": digest,
+                        "split_sha256": digest, "review_sha256": sha256(path),
+                        "selected_ids": [row.example_id for row in held]}
+
+            report = save()
+            self.assertTrue(verified_scoring_review(report, path))
+            for ids in ([held[0].example_id] * 60, report["selected_ids"][:-1],
+                        [*report["selected_ids"][:-1], "unexpected"]):
+                self.assertFalse(verified_scoring_review({**report, "selected_ids": ids}, path))
+            for field in ("review_sha256", "test_sha256", "split_sha256"):
+                self.assertFalse(verified_scoring_review({**report, field: "invalid"}, path))
+            self.assertFalse(verified_scoring_review(report, None))
+            reviews[0]["reviewer"] = "nafay" if reviews[0]["reviewer"] == "irtaza" else "irtaza"
+            self.assertFalse(verified_scoring_review(save(), path))
+            reviews[0]["reviewer"] = template(held)[0]["reviewer"]
+            reviews[0]["notes"] = ""
+            self.assertFalse(verified_scoring_review(save(), path))
+            reviews[0]["notes"] = "Controlled test reference"
+            reviews[0]["evidence_ids"] = ["not-a-qualifying-citation"]
+            self.assertFalse(verified_scoring_review(save(), path))
+            reviews[0]["evidence_ids"] = held[0].target.evidence_ids
+            reviews[0]["score"] = 99
+            self.assertFalse(verified_scoring_review(save(), path))
+            reviews[0]["score"] = held[0].target.score
+            original_id = reviews[0]["example_id"]
+            reviews[0]["example_id"] = reviews[1]["example_id"]
+            self.assertFalse(verified_scoring_review(save(), path))
+            reviews[0]["example_id"] = "unexpected"
+            self.assertFalse(verified_scoring_review(save(), path))
+            reviews[0]["example_id"] = original_id
+            reviews.pop()
+            self.assertFalse(verified_scoring_review(save(), path))
+
     def test_empty_retrieval_and_scoring_templates_cannot_claim_human_reference(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "empty.json"

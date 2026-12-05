@@ -23,8 +23,10 @@ The report includes agreement, a confusion matrix with reference rows and predic
 Full mode runs the two real query submissions against the named M6 endpoint, reads an independently reviewed scoring report, and compares M11 against the reconciled final labels. Exact references and commands are in the [student evaluation checklist](student-evaluation.md).
 
 ```powershell
-python -m jobs.evaluation full --retrieval-input irtaza.json nafay.json --verdict-reviews verdict-reviewed.json --scoring-report scoring-reviewed.json --output .idea-lab-data/evaluation/full
+python -m jobs.evaluation full --retrieval-input irtaza.json nafay.json --verdict-reviews verdict-reviewed.json --scoring-report scoring-reviewed.json --scoring-reviews student-reviews.json --output .idea-lab-data/evaluation/full
 ```
+
+The academic scoring-reference gate rechecks the pinned test dataset, all 60 distinct held-out IDs, the actual review file's SHA-256, assigned reviewers, labels and citations. Missing or invalid reference material is pending. The hosted-comparison gate remains pending until a separately authorized hosted evaluation can be tied to independently verifiable M5 usage; a `hosted` key in a report is not evidence. Neither requirement changes the deterministic fixture gate. Test-only references used by unit tests are controlled fixtures and are not student reviews.
 
 Real retrieval judges canonical card IDs. The API checks the cited evidence resolver against the same pinned corpus and rejects a revision mismatch. It reports precision@5, recall@5, MRR@5, nDCG@5, citation integrity, source diversity, independent origins, cache usage and median search request latency separately for keyword, vector and hybrid retrieval. Run `validate-retrieval` on both inputs before calling M6. Judgments must include a positive match and record why each pooled card is relevant or irrelevant. Preserve the frozen live comparison reports with their query hash and revision. The 20-query synthetic fixture remains independently gated.
 
