@@ -12,6 +12,7 @@ resources:
   - ../agentops.yaml
   - ../postgres.yaml
   - ../redis.yaml
+  - ../../config
 configMapGenerator:
   - name: database-client
     literals: [PGHOST=postgres, PGDATABASE=scd, PGUSER=scd]
@@ -50,4 +51,4 @@ images:
   - {name: idea-lab/ideation, newName: registry:5000/idea-lab/ideation, digest: sha256:0722e7046fe817f61292852747050c340f70a3568a309e6bcc971cc9becea202}
   - {name: idea-lab/agentops, newName: registry:5000/idea-lab/agentops, digest: sha256:1ce1873b909b7c019a328daa9e58cf6a631a5e88d132aa28e80827ca525786cc}
   - {name: postgres, newName: registry:5000/idea-lab/postgres, digest: sha256:dfde0f6521158ca7ba926f6e2638e6e150216f9731665b11465d12383354a5d0}
-  - {name: redis, newName: registry:5000/idea-lab/redis, digest: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
+  - {name: redis, newName: registry:5000/idea-lab/redis, digest: sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446}
