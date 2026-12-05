@@ -8,7 +8,12 @@ from unittest import TestCase
 from contracts.producer_trace import ProducerTrace
 from contracts.verdict import Decision
 from jobs.evaluation import drift, retrieval, verdict
-from jobs.evaluation.__main__ import EvaluationReport, project_trace
+from jobs.evaluation.__main__ import (
+    EvaluationReport,
+    project_trace,
+    read_scoring_report,
+)
+from jobs.scoring_model.artifacts import sha256
 from jobs.scoring_model.human import load_reviews, template
 from jobs.scoring_model.prompts import NUMERIC_PROMPT_VERSION, messages, rubrics
 from jobs.scoring_model.quality import check
@@ -77,6 +82,47 @@ class DriftTests(TestCase):
 
 
 class ReferenceAndTraceTests(TestCase):
+    def test_scoring_report_binds_actual_reviews_and_requires_hosted_observations(self):
+        dataset = ROOT / "data" / "m10" / "v1"
+        held = check_split(dataset, "test")
+        with TemporaryDirectory() as folder:
+            review_path = Path(folder) / "reviews.json"
+            report_path = Path(folder) / "report.json"
+            reviews = template(held)
+            for row in reviews:
+                row["notes"] = "Synthetic abstention used for this regression test."
+            review_path.write_text(json.dumps(reviews), encoding="utf-8")
+            split_hash = sha256(dataset / "test.jsonl")
+            ids = [case.example_id for case in held]
+            report = {
+                "reference": "student_checked_heldout", "split": "test",
+                "review_sha256": sha256(review_path), "test_sha256": split_hash, "split_sha256": split_hash,
+                "selected_ids": ids, "models": {"baseline": {"examples": len(ids)}},
+            }
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            self.assertFalse(read_scoring_report(report_path, review_path)[1])
+
+            invalid = dict(report, selected_ids=[ids[0]] * len(ids))
+            report_path.write_text(json.dumps(invalid), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "pinned held-out"):
+                read_scoring_report(report_path, review_path)
+
+            report["models"]["hosted"] = {}
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                read_scoring_report(report_path, review_path)
+
+            report["models"]["hosted"] = {
+                "model_id": "example-hosted-model", "examples": len(ids), "schema_and_citation_valid": len(ids),
+                "input_tokens_observed": 200, "output_tokens_observed": 100,
+                "tokens_measured_outputs": len(ids), "external_cost_usd": 0.001,
+            }
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            self.assertTrue(read_scoring_report(report_path, review_path)[1])
+            review_path.write_text(json.dumps(reviews, indent=2), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "supplied student reviews"):
+                read_scoring_report(report_path, review_path)
+
     def test_empty_retrieval_and_scoring_templates_cannot_claim_human_reference(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "empty.json"

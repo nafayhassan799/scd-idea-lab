@@ -8,7 +8,7 @@ kubectl apply --dry-run=server --validate=strict -k k8s/evaluation
 kubectl apply --dry-run=server --validate=strict -f k8s/evaluation/nightly.yaml -f k8s/evaluation/post-ingestion.yaml
 ```
 
-The workloads export JSON, Markdown where applicable, and correlation traces below `/reports/<pod UID>` on the `evaluation-reports` claim. The live workloads expect an operator-provisioned `evaluation-inputs` claim mounted read-only. Put the independent references and a reviewed scorer export there. Full evaluation consumes the measured scorer report rather than loading model weights in the Job. Run GPU evaluation separately with the selected model mount read-only and deliver only its report. Logs retain report scope and status for Jenkins.
+The workloads export JSON, Markdown where applicable, and correlation traces below `/reports/<pod UID>` on the `evaluation-reports` claim. The live workloads expect an operator-provisioned `evaluation-inputs` claim mounted read-only. Put the independent retrieval and verdict references, `scoring-hand-checks.json`, and the matching `scoring-reviewed.json` export there. Run GPU evaluation separately with the selected model mount read-only. Logs retain report scope and status for Jenkins.
 
 The nightly CronJob is suspended by default. Once the references and secrets exist, Jenkins can create a Job from it, wait for completion and retrieve the run directory. Leave its native schedule suspended when Jenkins owns the nightly schedule. After each successful ingestion, render the post-ingestion Job with a unique name, optionally pass the ingestion parent step with `--parent-step`, and mount the last approved live baseline as `drift-baseline.json`. The post-ingestion workload uses only the KB analytics token and M7 read token.
 

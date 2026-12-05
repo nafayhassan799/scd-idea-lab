@@ -42,6 +42,21 @@ spec:
             - name: http
               containerPort: 8000
           env:
+            - name: VALIDATION_BACKEND
+              valueFrom:
+                configMapKeyRef: {name: live-validation, key: backend, optional: true}
+            - name: VALIDATION_MODEL_WORKER_SECONDS
+              valueFrom:
+                configMapKeyRef: {name: live-validation, key: model-worker-seconds, optional: true}
+            - name: MODEL_EXPECTED_ID
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: expected-id, optional: true}
+            - name: MODEL_DEPLOYMENT_ID
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: deployment-id, optional: true}
+            - name: MODEL_API_TOKEN
+              valueFrom:
+                secretKeyRef: {name: model-api-credentials, key: token, optional: true}
             - name: VALIDATION_API_TOKEN
               valueFrom:
                 secretKeyRef:

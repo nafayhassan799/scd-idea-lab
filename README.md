@@ -309,6 +309,8 @@ Validate shows the cache result in Run activity. AgenticOps displays cache hits 
 
 ## Handoff and remaining integration
 
+The [Jenkins setup and verification notes](docs/phase7-progress.md) cover the release and nightly evaluation jobs. The [student evaluation checklist](docs/student-evaluation.md) records the independently authored inputs needed for the full academic run.
+
 - The [Kubernetes walkthrough](k8s/README.md) deploys the recorded workspace, live scouting and the internal knowledge base. See the [M7 overlay](k8s/trends/README.md) for deploying and refreshing niche analytics.
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
 - The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes the full corpus import, live Discover and claim review, tuned model serving and comparison, protected GitHub checks, and the remaining evaluation and submission evidence.

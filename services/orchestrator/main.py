@@ -134,7 +134,7 @@ async def process_queue(
 ) -> None:
     while True:
         try:
-            claim = await repository.claim()
+            claim = await repository.claim(live_lease_seconds=live_services.lease_seconds if live_services else 60)
             if claim:
                 await evaluate_claim(repository, client, claim, live_services, live_client)
                 continue

@@ -46,6 +46,12 @@ spec:
                   name: live-validation
                   key: scorer-url
                   optional: true
+            - name: VALIDATION_MODEL_WORKER_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: live-validation
+                  key: model-worker-seconds
+                  optional: true
             - name: VALIDATION_API_TOKEN
               valueFrom:
                 secretKeyRef:

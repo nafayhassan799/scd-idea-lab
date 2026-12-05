@@ -33,15 +33,29 @@ class LiveServices:
     tools: str
     budget_token: str
     fetch_token: str
+    score_seconds: float = 15
+
+    @property
+    def lease_seconds(self) -> float:
+        # Allow the optional M5 search, the M11 call and persistence within one lease.
+        return max(60, self.score_seconds + 45)
 
     @classmethod
     def configured(cls) -> "LiveServices | None":
         scorer = environ.get("VALIDATION_SCORER_URL")
         if not scorer:
             return None
+        worker_seconds = environ.get("VALIDATION_MODEL_WORKER_SECONDS")
+        score_seconds = 15.0
+        if worker_seconds is not None:
+            worker_deadline = float(worker_seconds)
+            if not 5 <= worker_deadline <= 120:
+                raise ValueError("Live model scoring requires a worker deadline of 5 to 120 seconds.")
+            # Allow evidence verification, including a retry if the index changes.
+            score_seconds = worker_deadline + 20
         settings = cls(
             scorer, environ.get("VALIDATION_API_TOKEN", ""), environ.get("TOOLS_API_URL", "http://tools:8000"),
-            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""),
+            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""), score_seconds,
         )
         if not all(valid_token(token) for token in (settings.score_token, settings.budget_token, settings.fetch_token)):
             raise ValueError("Live validation requires scorer, budget and fetch credentials.")
@@ -105,11 +119,12 @@ class LiveServices:
         await repository.live_event(claim, "tool_layer", message, "POST /fetch", usage)
 
     async def score(self, client: httpx2.AsyncClient, request: ValidationRequest) -> ValidationResponse:
-        async with asyncio.timeout(15):
+        async with asyncio.timeout(self.score_seconds):
             for attempt in range(2):
                 response = await client.post(
                     f"{self.scorer}/validate", headers={"Authorization": f"Bearer {self.score_token}"},
                     json=request.model_dump(mode="json"),
+                    timeout=httpx2.Timeout(self.score_seconds, connect=5),
                 )
                 if response.status_code != 409 or attempt:
                     response.raise_for_status()

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import AwareDatetime, JsonValue
+from pydantic import AwareDatetime, Field, JsonValue
 
 from contracts.producer_trace import ProducerTrace
 from contracts.scouting import Scope, StepId
@@ -17,9 +17,10 @@ from contracts.verdict import Contract
 from jobs.evaluation import behavior, drift, quality, retrieval, verdict
 from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
-from jobs.scoring_model.artifacts import write_json
+from jobs.scoring_model.artifacts import sha256, write_json
 from jobs.scoring_model.dataset import DATA
 from jobs.scoring_model.evaluate import metrics, observe, select
+from jobs.scoring_model.human import load_reviews
 from jobs.scoring_model.human import template as scorer_template
 from jobs.scoring_model.prompts import rubrics
 from jobs.scoring_model.train import check_split
@@ -93,17 +94,63 @@ def fixture(args: argparse.Namespace) -> tuple[list[Gate], dict]:
     return checks, results
 
 
+class HostedComparison(Contract):
+    model_id: str = Field(min_length=1)
+    examples: int = Field(strict=True, gt=0)
+    schema_and_citation_valid: int = Field(strict=True, gt=0)
+    tokens_measured_outputs: int = Field(strict=True, gt=0)
+    input_tokens_observed: int = Field(strict=True, gt=0)
+    output_tokens_observed: int = Field(strict=True, gt=0)
+    external_cost_usd: float = Field(strict=True, ge=0, allow_inf_nan=False)
+
+
+def read_scoring_report(report_path: Path, reviews_path: Path) -> tuple[dict, bool]:
+    dataset = DATA / "v1"
+    reviewed = load_reviews(check_split(dataset, "test"), reviews_path)
+    expected_ids = [row.example_id for row in reviewed]
+    split_hash = sha256(dataset / "test.jsonl")
+    report = read(report_path)
+    if (
+        report.get("reference") != "student_checked_heldout"
+        or report.get("split") != "test"
+        or report.get("test_sha256") != split_hash
+        or report.get("split_sha256") != split_hash
+        or report.get("review_sha256") != sha256(reviews_path)
+        or report.get("selected_ids") != expected_ids
+    ):
+        raise ValueError("Scoring report must match the pinned held-out split and supplied student reviews.")
+    models = report.get("models")
+    if not isinstance(models, dict) or not any(
+        name in {"baseline", "base", "tuned"}
+        and isinstance(result, dict)
+        and result.get("examples") == len(expected_ids)
+        for name, result in models.items()
+    ):
+        raise ValueError("Scoring report must contain measured model results.")
+    if "hosted" not in models:
+        return report, False
+    hosted = models["hosted"]
+    if not isinstance(hosted, dict):
+        raise TypeError("Hosted scoring results must contain the observed comparison metrics.")
+    observed = HostedComparison.model_validate({key: hosted.get(key) for key in HostedComparison.model_fields})
+    if (
+        observed.examples != len(expected_ids)
+        or observed.schema_and_citation_valid > observed.examples
+        or observed.tokens_measured_outputs > observed.examples
+    ):
+        raise ValueError("Hosted scoring results must cover the same held-out cases with consistent counts.")
+    return report, True
+
+
 def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
     cases = [row for row in verdict.load_scenarios() if row.partition == "final"]
     reference = verdict.read_labels(args.verdict_reviews, cases)
     sources = retrieval.read_submissions(args.retrieval_input)
     if len(sources) != 2:
         raise ValueError("Full evaluation requires both independent retrieval submissions.")
+    scoring, hosted_comparison = read_scoring_report(args.scoring_report, args.scoring_reviews)
     with retrieval.internal_client(os.environ["EVAL_KB_URL"], "kb", os.environ["KB_API_TOKEN"]) as client:
         retrieval_result = retrieval.measure(client, sources, scope, args.parent_step)
-    scoring = read(args.scoring_report)
-    human_scoring = (scoring.get("reference") == "student_checked_heldout"
-                     and len(scoring.get("selected_ids", [])) == 60 and scoring.get("review_sha256"))
     results = {"retrieval": retrieval_result, "verdict": verdict.measure(cases, reference), "scoring": scoring,
                "index_revision": retrieval_result["index_revision"]}
     return [
@@ -112,10 +159,10 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
              else "fail", detail="Returned citation references verified against the same live M6 index."),
         Gate(name="human_verdict_comparison", category="academic", status="pass",
              detail="Two independent decisions and reconciliation supplied for every final verdict case."),
-        Gate(name="human_scoring_review", category="academic", status="pass" if human_scoring else "pending",
+        Gate(name="human_scoring_review", category="academic", status="pass",
              detail="All 60 independent scoring labels are required for academic reporting."),
         Gate(name="hosted_model_comparison", category="academic",
-             status="pass" if human_scoring and "hosted" in scoring.get("models", {}) else "pending",
+             status="pass" if hosted_comparison else "pending",
              detail="Requires observed hosted results under a separately authorized M5 budget."),
     ], results
 
@@ -198,6 +245,7 @@ def parser() -> argparse.ArgumentParser:
     work["full"].add_argument("--verdict-reviews", type=Path, required=True)
     work["full"].add_argument("--retrieval-input", type=Path, required=True, nargs=2)
     work["full"].add_argument("--scoring-report", type=Path, required=True)
+    work["full"].add_argument("--scoring-reviews", type=Path, required=True)
     work["drift"].add_argument("--baseline", type=Path, required=True)
     work["drift"].add_argument("--current", type=Path, required=True)
     for option in ("baseline", "retrieval-report", "scoring-report", "scoring-cases", "verdict-report"):

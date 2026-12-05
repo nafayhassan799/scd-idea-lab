@@ -8,4 +8,15 @@ Jenkins is bound to 127.0.0.1:18080 and uses its own Docker volume. The initial 
 
 The current controller has active Pipeline and Git plugins. Job `phase7-source-smoke` build 1 successfully cloned the public repository and checked out `a48b04481892e5d3b90726d9dcf293a0e51e9592`. This was a source checkout smoke and did not build, scan, push or deploy an image.
 
-The original snapshot SHA-256 is `bbe346224cf145c310604f0d515cc6cb0620355aed4b7ca9b5f9d0a36e7bd650`. Existing Phase 2 containers, source snapshot and trained weights were retained. A full corpus import, complete delivery pipeline, actual scans, rollback, nightly Jenkins run and evidence collection improvement are still pending.
+The original snapshot SHA-256 is `bbe346224cf145c310604f0d515cc6cb0620355aed4b7ca9b5f9d0a36e7bd650`. Irtaza retained the source snapshot and model weights outside Git. The shared `scd-idea-lab` cluster still needs that snapshot imported and the M7 analysis refreshed.
+
+## Jenkins jobs
+
+Use trusted, cross-reviewed repository revisions for both Pipeline-from-SCM jobs. The release agent needs Docker, Trivy, kubectl, curl, and Python with `requirements-dev.txt` installed. Set `SCD_REGISTRY` to the test registry host and port, `SCD_TEST_KUBE_CONTEXT` to the test cluster context, and `SCD_TEST_BASE_URL` to the test ingress URL. Provision the test workloads from [the Kubernetes setup](../k8s/README.md) first and configure the cluster to pull from the registry. Add Jenkins credentials `idea-lab-test-registry` (username and password) and `idea-lab-test-kubeconfig` (secret file scoped to the test cluster).
+
+| Jenkins agent label | Pipeline script | Execution |
+| --- | --- | --- |
+| `idea-lab-delivery` | `Jenkinsfile` | Polls the configured integration branch and can run manually. Runs code checks, builds commit-tagged images, archives Trivy reports, and pushes only when the vulnerability gate passes. Updates and waits for the existing test workloads, checks ingress readiness, and restores their prior image references if deployment or smoke fails. Enable `DEPLOY_MODEL` only on a cluster with the configured model workload and weights. |
+| `idea-lab-evaluation` | `Jenkinsfile.evaluation` | Nightly fixture and retrieval gate. Install the same Python requirements and the pinned MiniLM files, then configure `KB_EVAL_DATABASE_URL` for its dedicated fixture database. |
+
+Jenkins archives each build's revision and outputs together under its own build tag. Capture one passing release and one failed gate that stops before push and deployment. The live evaluation requires the student input files in the [M13 checklist](student-evaluation.md) before its Kubernetes schedule can be enabled. A smoke checkout and a completed Kubernetes fixture Job are separate from a full Jenkins release.

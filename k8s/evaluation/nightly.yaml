@@ -42,6 +42,8 @@ spec:
                 - /references/retrieval-nafay.json
                 - --scoring-report
                 - /references/scoring-reviewed.json
+                - --scoring-reviews
+                - /references/scoring-hand-checks.json
               env:
                 - name: RUN_ID
                   valueFrom:

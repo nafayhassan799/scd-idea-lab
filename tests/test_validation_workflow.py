@@ -1,9 +1,10 @@
 import asyncio
 import json
 import sys
-from os import getenv
+from os import environ, getenv
 from pathlib import Path
 from unittest import IsolatedAsyncioTestCase, skipUnless
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import httpx2
@@ -11,9 +12,10 @@ from psycopg import AsyncConnection, sql
 from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
-from contracts.validation import RunStatus
+from contracts.validation import RunStatus, ValidateInput
 from contracts.verdict import VerdictRequest
 from services.agentops.main import create_app as agentops_app
+from services.orchestrator.live import LIVE_BUDGET, LiveServices, requests
 from services.orchestrator.main import create_app
 from services.orchestrator.repository import MIGRATIONS, PostgresRuns
 from services.profiles.repository import PostgresAccounts
@@ -24,6 +26,34 @@ DATABASE = getenv("SCD_TEST_DATABASE_URL")
 FIXTURE = (
     Path(__file__).resolve().parents[1] / "contracts" / "fixtures" / "portfolio.json"
 )
+
+
+class LiveScoringBudgetTests(IsolatedAsyncioTestCase):
+    async def test_score_uses_the_configured_worker_budget_instead_of_the_client_default(self):
+        settings = {
+            "VALIDATION_SCORER_URL": "http://validation",
+            "VALIDATION_API_TOKEN": "test-scorer-token-00000000000000000000",
+            "TOOLS_BUDGET_TOKEN": "test-budget-token-00000000000000000000",
+            "TOOLS_FETCH_TOKEN": "test-fetch-token-00000000000000000000",
+        }
+        with patch.dict(environ, settings, clear=True):
+            self.assertEqual(LiveServices.configured().score_seconds, 15)
+            environ["VALIDATION_MODEL_WORKER_SECONDS"] = "120"
+            live = LiveServices.configured()
+        self.assertEqual(live.lease_seconds, 185)
+
+        def scorer(request):
+            self.assertEqual(request.extensions["timeout"]["read"], 140)
+            self.assertEqual(request.extensions["timeout"]["connect"], 5)
+            return httpx2.Response(503)
+
+        class Body:
+            def model_dump(self, *, mode):
+                return {}
+
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(scorer), timeout=14) as client:
+            with self.assertRaises(httpx2.HTTPStatusError):
+                await live.score(client, Body())
 
 
 @skipUnless(DATABASE, "Requires an isolated Postgres test instance")
@@ -101,6 +131,27 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
             self.assertEqual(run["status"], "failed")
             self.assertIsNone(run["result"])
             self.assertTrue(run["error"])
+
+    async def test_live_claim_uses_the_model_lease(self):
+        repository = PostgresRuns(self.database_url)
+        draft = ValidateInput.model_validate({
+            **self.body,
+            "fixture": "live",
+            "live": {"audience": "Students", "feature": "Validate upload headings"},
+        })
+        request, scoring = requests(draft, self.request.run_id)
+        async with repository.pool:
+            await repository.migrate()
+            await repository.enqueue_live(draft.title, draft.idea, request, scoring, None, LIVE_BUDGET)
+            claim = await repository.claim(live_lease_seconds=185)
+            self.assertIsNotNone(claim.live)
+            async with repository.pool.connection() as connection:
+                row = await (await connection.execute(
+                    "SELECT extract(epoch FROM lease_until - now()) AS remaining FROM validation_runs WHERE id = %s",
+                    (claim.run_id,),
+                )).fetchone()
+            self.assertGreater(row["remaining"], 175)
+            self.assertLessEqual(row["remaining"], 185)
 
     async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
         repository = PostgresRuns(self.database_url)

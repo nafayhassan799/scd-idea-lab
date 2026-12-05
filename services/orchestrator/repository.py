@@ -563,7 +563,7 @@ class PostgresRuns:
             tool="POST /check" if agent == "critic" else None,
         )
 
-    async def claim(self) -> Claim | None:
+    async def claim(self, *, live_lease_seconds: float = 60) -> Claim | None:
         lease_id = uuid4()
         async with self.pool.connection() as connection:
             row = await (
@@ -572,11 +572,11 @@ class PostgresRuns:
                     "WHERE status = 'queued' OR (status = 'running' AND lease_until <= now()) "
                     "ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
                     "UPDATE validation_runs r SET status = 'running', lease_id = %s, "
-                    "lease_until = now() + CASE WHEN r.fixture = 'live' THEN interval '60 seconds' "
+                    "lease_until = now() + CASE WHEN r.fixture = 'live' THEN make_interval(secs => %s) "
                     "ELSE interval '30 seconds' END, attempts = r.attempts + 1, "
                     "event_count = r.event_count + 1, updated_at = now() FROM next WHERE r.id = next.id "
                     "RETURNING r.id, r.request, r.attempts, r.event_count, r.fixture",
-                    (lease_id,),
+                    (lease_id, live_lease_seconds),
                 )
             ).fetchone()
             if row is None:
