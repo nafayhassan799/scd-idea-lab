@@ -12,6 +12,7 @@ resources:
   - ../validation/network-policies.yaml
   - ../model/model.yaml
   - ../model/network.yaml
+  - model-data.yaml
 patches:
   - path: ../runtime-defaults.yaml
     target:
@@ -30,6 +31,13 @@ patches:
                 resources:
                   requests: {cpu: 100m, memory: 128Mi}
                   limits: {cpu: "1", memory: 512Mi}
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: trends-refresh
+      spec:
+        suspend: true
 images:
   - name: pgvector/pgvector
     newName: registry:5000/idea-lab/pgvector
