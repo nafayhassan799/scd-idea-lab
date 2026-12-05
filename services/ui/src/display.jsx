@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 export const dimensions = {
   demand_pain: 'Demand & pain',
   competition: 'Competition',
@@ -80,6 +82,26 @@ export function Activity({ runId, snapshot, events, pending, error, retry, openT
   </section>;
 }
 
+function LiveWhatIf({ choice, apply, applying }) {
+  const [audience, setAudience] = useState(choice.live.audience);
+  const [feature, setFeature] = useState(choice.live.feature);
+  const changed = audience.trim().toLowerCase() !== choice.live.audience.toLowerCase()
+    || feature.trim().toLowerCase() !== choice.live.feature.toLowerCase();
+  return <form className="form-stack" aria-label="Live scope revision" onSubmit={(event) => {
+    event.preventDefault();
+    apply({ ...choice, live: { audience: audience.trim(), feature: feature.trim() } });
+  }}>
+    <p>{choice.description}</p>
+    <label>Target audience <input value={audience} onChange={(event) => setAudience(event.target.value)}
+      minLength={2} maxLength={96} required /></label>
+    <label>Core feature <input value={feature} onChange={(event) => setFeature(event.target.value)}
+      minLength={2} maxLength={96} required /></label>
+    <button className="button primary compact" disabled={applying || !changed}>
+      {applying ? 'Applying…' : 'Apply as next version'}
+    </button>
+  </form>;
+}
+
 export function Verdict({
   run, offer, applying, whatIfError, apply, compare,
   reviews = [], challenge, reviewing, challengeError, openRun,
@@ -144,7 +166,9 @@ export function Verdict({
         </ul>
         {(canApply || result.what_would_make_go.length > 0 || whatIfError) && <div className="what-if">
           <h3>What-if</h3>
-          {canApply ? offer.options.map((choice) => <div key={choice.change_id}>
+          {canApply ? offer.options.map((choice) => choice.live
+            ? <LiveWhatIf key={`${run.run_id}-${choice.change_id}`} choice={choice} apply={apply} applying={applying} />
+            : <div key={choice.change_id}>
             <p>{choice.description}</p>
             <button className="button primary compact" disabled={applying} onClick={() => apply(choice)}>
               {applying ? 'Applying…' : 'Apply as next version'}

@@ -6,11 +6,15 @@ from typing import Protocol
 
 from pydantic import JsonValue
 
-from contracts.validation_scoring import BackendDecision, RubricTask
+from contracts.validation_scoring import (
+    DETERMINISTIC_SCORER,
+    BackendDecision,
+    RubricTask,
+)
 from contracts.verdict import Dimension, DuplicateProduct, EffortEstimate, RiskBlocker
 
 RUBRIC_VERSION = "m9-validation-v1"
-BASELINE_VERSION = "deterministic-evidence-rubric-v1"
+BASELINE_VERSION = DETERMINISTIC_SCORER
 
 
 @dataclass(frozen=True)

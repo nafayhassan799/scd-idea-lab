@@ -43,8 +43,10 @@ from services.orchestrator.live_discovery import discover as plan_live_discovery
 from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns
 from services.orchestrator.revisions import (
     RecordedRevision,
+    apply_live_change,
     apply_recorded_change,
     available_changes,
+    live_option,
 )
 from services.source_api import valid_token
 
@@ -80,11 +82,12 @@ async def evaluate_claim(
         if claim.live.approval == "approve" and claim.live.public_search and await repository.start_live_scout(claim):
             await live_services.scout(live_client, repository, claim)
         if claim.live.scoring_result is None:
+            scoring_tool = "M9 POST /revise" if claim.live.previous_result else "M9 POST /validate"
             try:
                 await repository.live_event(
-                    claim, "validation_scorers", "Retrieving and scoring verified indexed evidence.", "M9 POST /validate",
+                    claim, "validation_scorers", "Retrieving and scoring verified indexed evidence.", scoring_tool,
                 )
-                scored = await live_services.score(live_client, claim.live.scoring_request)
+                scored = await live_services.score(live_client, claim.live.scoring_request, claim.live.previous_result)
             except (httpx2.HTTPError, TimeoutError, ValueError):
                 await repository.finish(claim, "The live scorer did not return a usable result.")
                 return
@@ -92,7 +95,7 @@ async def evaluate_claim(
             if not await repository.save_live_scores(claim, scored, request):
                 return
             await repository.live_event(
-                claim, "validation_scorers", f"M9 verified {len(request.evidence)} indexed citations.", "M9 POST /validate",
+                claim, "validation_scorers", f"M9 verified {len(request.evidence)} indexed citations.", scoring_tool,
             )
     if not await repository.record_tool_call(claim):
         return
@@ -212,6 +215,7 @@ def create_app(
                 application.state.ideation_client = ideation
                 application.state.repository = repository
                 application.state.live_services = live_services
+                application.state.live_client = live_client
                 application.state.discover_trends = trends if live_services and valid_token(trends_token) else None
                 worker = (
                     asyncio.create_task(process_queue(repository, client, live_services, live_client))
@@ -393,10 +397,15 @@ def create_app(
     @application.get("/ideas/{idea_id}/whatif")
     async def what_if(idea_id: IdeaPath, owner: OwnerId) -> IdeaWhatIf:
         base = await find_idea(idea_id, owner)
+        options = available_changes(base, revision) if revision is not None else []
+        if base.fixture == "live" and base.status == RunStatus.COMPLETED and application.state.live_services:
+            inputs = await store().live_inputs(UUID(base.run_id), owner)
+            if inputs is not None:
+                options = [live_option(inputs[0])]
         return IdeaWhatIf(
             idea_id=idea_id,
             base_version=base.version,
-            options=available_changes(base, revision) if revision is not None else [],
+            options=options,
         )
 
     @application.post("/ideas/{idea_id}/whatif", status_code=202)
@@ -404,14 +413,26 @@ def create_app(
         idea_id: IdeaPath, body: ApplyIdeaWhatIf, owner: OwnerId
     ) -> RunStarted:
         base = await find_idea(idea_id, owner)
-        if revision is None:
-            raise HTTPException(
-                status_code=503, detail="Recorded validation is disabled."
-            )
         if base.version != body.base_version:
             raise HTTPException(
                 status_code=409, detail="The idea changed. Refresh its latest version."
             )
+        run_id = uuid4()
+        if base.fixture == "live":
+            if not application.state.live_services:
+                raise HTTPException(status_code=503, detail="Live validation is unavailable.")
+            inputs = await store().live_inputs(UUID(base.run_id), owner)
+            if inputs is None or base.status != RunStatus.COMPLETED or body.live is None:
+                raise HTTPException(status_code=409, detail="A completed live verdict and scope edit are required.")
+            try:
+                idea, request, scoring = apply_live_change(inputs[0], body.live, run_id)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail="Supply a changed audience or core feature.") from error
+            if not await store().enqueue_live_revision(base, idea, request, scoring):
+                raise HTTPException(status_code=409, detail="The idea changed. Refresh its latest version.")
+            return RunStarted(run_id=run_id.hex, idea_id=idea_id, version=request.version)
+        if revision is None:
+            raise HTTPException(status_code=503, detail="Recorded validation is disabled.")
         if body.change_id not in {
             change.change_id for change in available_changes(base, revision)
         }:
@@ -419,7 +440,6 @@ def create_app(
                 status_code=409,
                 detail="This change is unavailable for the latest version.",
             )
-        run_id = uuid4()
         idea, request, fixture = apply_recorded_change(base, revision, run_id)
         if not await store().enqueue_revision(base.title, idea, request, fixture):
             raise HTTPException(
@@ -458,8 +478,6 @@ def create_app(
         idea_id: IdeaPath, body: ChallengeDraft, owner: OwnerId
     ) -> CompletedChallenge:
         base = await find_idea(idea_id, owner)
-        if base.fixture == "live":
-            raise HTTPException(status_code=409, detail="Live claim review is unavailable.")
         stored = await store().challenge(
             UUID(idea_id.removeprefix("idea-")),
             owner,
@@ -479,10 +497,18 @@ def create_app(
                 detail="This dimension has no completed claim to review.",
             )
         started = perf_counter()
+        live = base.fixture == "live"
+        inputs = await store().live_inputs(UUID(base.run_id), owner) if live else None
         try:
             async with asyncio.timeout(8):
+                reproduced = None
+                if inputs is not None and application.state.live_services:
+                    scoring, scored = inputs
+                    reproduced = await application.state.live_services.audit(
+                        application.state.live_client, scoring, scored, payload.score,
+                    )
                 review = await claim_review.review(
-                    application.state.critic_client, payload
+                    application.state.critic_client, payload, live=live, reproduced=reproduced,
                 )
         except (httpx2.HTTPError, TimeoutError, ValueError) as error:
             raise HTTPException(
@@ -491,7 +517,12 @@ def create_app(
             ) from error
         record, revision = claim_review.complete(base, payload.score, review)
         record.duration_ms = (perf_counter() - started) * 1000
-        saved = await store().record_challenge(base, record, revision)
+        live_revision = None
+        if live and revision is not None:
+            if inputs is None:
+                raise HTTPException(status_code=503, detail="The live scoring inputs could not be recovered.")
+            live_revision = claim_review.revise_live(*inputs, revision, body.dimension)
+        saved = await store().record_challenge(base, record, revision, live_revision)
         if saved is None:
             raise HTTPException(
                 status_code=409, detail="The idea changed. Refresh its latest version."

@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from contracts.challenge import CheckClaim, ClaimReview
+from contracts.challenge import CheckClaim, ClaimReview, LiveClaimReview
 from contracts.discovery import (
     DuplicateObjection,
     LiveObjection,
@@ -8,7 +8,7 @@ from contracts.discovery import (
     ObjectionReview,
 )
 from services.critic.objections import check_live_objection
-from services.critic.review import load_rules, review_claim
+from services.critic.review import load_rules, review_claim, review_live_claim
 
 rules = load_rules()
 app = FastAPI(title="Idea Generator Critic")
@@ -27,6 +27,11 @@ def ready() -> dict[str, str]:
 @app.post("/check")
 def check(body: CheckClaim) -> ClaimReview:
     return review_claim(body, rules)
+
+
+@app.post("/check/live")
+def check_live(body: LiveClaimReview) -> ClaimReview:
+    return review_live_claim(body)
 
 
 @app.post("/check/objection")

@@ -216,6 +216,10 @@ M9 exposes four parallel workers through one internal service. It verifies M6 ev
 
 On the [Kubernetes deployment](k8s/validation/README.md), choose **Live evidence** in Validate. Enter the target audience and one core feature. The orchestrator sends the saved idea and profile to M9, saves the exact inputs sent to M11, and displays the verified citations with the verdict. An optional public npm query pauses for approval. Approval authorizes up to two upstream page attempts and one fetch step. The lookup is traced separately. The scoring workers use evidence that is already indexed and verifiable. Declining skips the external request and continues with live scoring.
 
+On a completed live verdict, use **Challenge** on a scored dimension to check whether the deterministic rubric reproduces its claim at the saved knowledge revision and observation date. A reproducible claim keeps its score and citations. A claim that fails a comparable audit is replaced with an abstention in a new verdict. A changed evidence basis or a tuned model claim is marked unreviewed. The audit uses indexed evidence and makes no hosted model call.
+
+Use **What-if** on the latest live verdict to edit its audience or core feature and create a new idea version with the same saved profile. A what-if run retrieves indexed evidence and reruns affected scoring workers. A completed worker can be reused when its basis and the evidence model match. This action uses no public-search approval or dispatch. Use **Compare this version** to inspect the score changes.
+
 Add a distinct 32-character or longer `VALIDATION_API_TOKEN` to the ignored Phase 2 environment file. Keep the existing `KB_API_TOKEN`, `TRENDS_API_TOKEN`, and database credentials. From the repository root, extend the [M7 Compose setup](#niche-analytics) with the following commands.
 
 ```powershell

@@ -14,6 +14,8 @@ from contracts.scouting import Scope
 from contracts.trends import AnalyticsState
 from contracts.validation_scoring import (
     BackendDecision,
+    ClaimAudit,
+    RevisionScoring,
     RubricTask,
     ValidationRequest,
     ValidationResponse,
@@ -195,6 +197,10 @@ class RunnerTests(IsolatedAsyncioTestCase):
         edited = await runner.run(modified, evidence, AS_OF)
         self.assertEqual([can_reuse(left, right) for left, right in zip(original, edited, strict=True)],
                          [True, False, True, True])
+        used = await runner.run(modified, evidence, AS_OF, original)
+        self.assertEqual([left is right for left, right in zip(original, used, strict=True)],
+                         [True, False, True, True])
+        self.assertEqual(used[1].scores, edited[1].scores)
         verdict = verdict_payload(request.scope, request.idea, request.profile,
                                   [row.evidence for row in evidence.hits], original)
         self.assertTrue(all(isinstance(result, ScoredDimension) for result in verdict.scores))
@@ -270,6 +276,24 @@ class ApiTests(TestCase):
             work = client.post("/score/competition", json=self.request, headers=AUTH).raise_for_status().json()
             self.assertEqual(work["result"]["basis"], result.workers[1].basis)
             self.assertEqual(client.get("/metrics", headers=AUTH).json()["totals"]["competition_calls"], 2)
+
+    def test_audit_reproduces_the_worker_at_its_saved_revision(self):
+        self.request["evidence"]["retrieval_queries"] = ["report exports"]
+        with TestClient(self.app) as client:
+            result = ValidationResponse.model_validate_json(
+                client.post("/validate", json=self.request, headers=AUTH).raise_for_status().content,
+            )
+            self.request["evidence"]["index_revision"] = result.index_revision
+            old_request = ValidationRequest.model_validate(self.request)
+            audit = ClaimAudit(request=old_request, dimension=Dimension.DEMAND, as_of=result.as_of)
+            observed = client.post("/audit", json=audit.model_dump(mode="json"), headers=AUTH).raise_for_status().json()
+            self.assertEqual(observed["result"]["basis"], result.workers[0].basis)
+            self.assertEqual(observed["result"]["scores"], result.workers[0].model_dump(mode="json")["scores"])
+            revision = RevisionScoring(request=old_request, previous_workers=result.workers,
+                                       previous_model_revision=result.evidence_model_revision)
+            self.assertEqual(client.post("/revise", json=revision.model_dump(mode="json"), headers=AUTH).status_code, 200)
+            self.knowledge.drift = True
+            self.assertEqual(client.post("/audit", json=audit.model_dump(mode="json"), headers=AUTH).status_code, 409)
 
     def test_unknown_or_mismatched_citation_is_rejected_even_if_retrieved(self):
         self.request["evidence"]["retrieval_queries"] = ["report exports"]

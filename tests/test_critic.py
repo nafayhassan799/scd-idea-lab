@@ -3,10 +3,10 @@ from unittest import TestCase
 
 from fastapi.testclient import TestClient
 
-from contracts.challenge import CheckClaim
+from contracts.challenge import CheckClaim, LiveClaimReview
 from contracts.verdict import Dimension, ScoredDimension, VerdictRequest
 from services.critic.main import app
-from services.critic.review import load_rules, review_claim
+from services.critic.review import load_rules, review_claim, review_live_claim
 
 FIXTURE = (
     Path(__file__).resolve().parents[1] / "contracts" / "fixtures" / "portfolio.json"
@@ -66,3 +66,13 @@ class CriticTests(TestCase):
         self.assertEqual(review_claim(payload, self.rules).outcome, "unsupported")
         payload.score.reason = "A new claim with no recorded review rule."
         self.assertEqual(review_claim(payload, self.rules).outcome, "unreviewed")
+
+    def test_live_review_distinguishes_reproduction_from_missing_evidence(self):
+        claim = self.claim(Dimension.DEMAND)
+        claim.evidence = [item for item in claim.evidence if item.evidence_id in claim.score.evidence_ids]
+        self.assertEqual(review_live_claim(LiveClaimReview(claim=claim)).outcome, "unreviewed")
+        verified = review_live_claim(LiveClaimReview(claim=claim, reproduced=claim.score))
+        self.assertEqual(verified.outcome, "supported")
+        self.assertEqual(verified.supporting_evidence_ids, claim.score.evidence_ids)
+        changed = claim.score.model_copy(update={"reason": "A different rubric conclusion."})
+        self.assertEqual(review_live_claim(LiveClaimReview(claim=claim, reproduced=changed)).outcome, "unsupported")

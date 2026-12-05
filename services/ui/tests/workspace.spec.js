@@ -35,7 +35,29 @@ test('live validation waits for public search approval and shows verified citati
   await expect(activity).toContainText('Public search ·');
   await expect(verdict.getByText('Verified indexed evidence')).toBeVisible();
   await expect(verdict.getByRole('link', { name: /npm|github|hackernews/i }).first()).toHaveAttribute('href', /^https:/);
-  await expect(verdict.getByRole('button', { name: /challenge/i })).toHaveCount(0);
+  await expect(verdict.getByRole('form', { name: 'Live scope revision' })).toBeVisible();
+});
+
+test('live verdict supports a citation challenge and a what-if revision', async ({ page }) => {
+  test.skip(process.env.SCD_LIVE_VALIDATION_TEST !== '1', 'Requires the live services and an indexed corpus');
+  test.setTimeout(60_000);
+  await registerAndSaveProfile(page);
+  await page.getByRole('radio', { name: 'Live evidence' }).check();
+  await page.getByLabel('Idea title').fill('Expense tracking for student societies');
+  await page.getByLabel('Idea description').fill('Help student societies keep a clear record of club spending.');
+  await page.getByLabel('Target audience').fill('student societies');
+  await page.getByLabel('Core feature').fill('expense tracking');
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
+  await verdict.getByRole('button', { name: /Challenge .* claim/ }).first().click({ timeout: 25_000 });
+  await expect(verdict.getByText('Claim defended', { exact: true })).toBeVisible({ timeout: 12_000 });
+  const edit = verdict.getByRole('form', { name: 'Live scope revision' });
+  await edit.getByLabel('Core feature').fill('expense approvals');
+  await edit.getByRole('button', { name: 'Apply as next version' }).click();
+  await expect(verdict.getByText('Idea version 2', { exact: false })).toBeVisible({ timeout: 25_000 });
+  const activity = page.getByRole('region', { name: 'Run activity' });
+  await expect(activity.getByText('M9 POST /revise').first()).toBeVisible();
+  await expect(activity.getByText('POST /fetch', { exact: true })).toHaveCount(0);
 });
 
 test('student can validate, apply what-if, compare versions and reopen history', async ({ page }) => {

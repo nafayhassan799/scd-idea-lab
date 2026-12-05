@@ -24,6 +24,7 @@ from contracts.verdict import (
 )
 
 Worker = Literal["demand", "competition", "feasibility", "risk"]
+DETERMINISTIC_SCORER = "deterministic-evidence-rubric-v1"
 WORKER_DIMENSIONS: dict[Worker, tuple[Dimension, ...]] = {
     "demand": (Dimension.DEMAND,),
     "competition": (Dimension.COMPETITION, Dimension.DIFFERENTIATION),
@@ -193,6 +194,18 @@ class WorkerResult(Contract):
         ):
             raise ValueError("The worker returned gate facts outside its scope.")
         return self
+
+
+class RevisionScoring(Contract):
+    request: ValidationRequest
+    previous_workers: Annotated[list[WorkerResult], Field(max_length=4)] = Field(default_factory=list)
+    previous_model_revision: Identity | None = None
+
+
+class ClaimAudit(Contract):
+    request: ValidationRequest
+    dimension: Dimension
+    as_of: date
 
 
 class DemandResult(WorkerResult):

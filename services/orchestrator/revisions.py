@@ -1,8 +1,22 @@
 from typing import Literal
 from uuid import UUID
 
-from contracts.validation import RunStatus, RunWhatIfContext, WhatIfChoice
-from contracts.verdict import Contract, EvidenceItem, ScoredDimension, VerdictRequest
+from contracts.scouting import Scope
+from contracts.validation import (
+    LiveScopeEdit,
+    RunStatus,
+    RunWhatIfContext,
+    WhatIfChoice,
+)
+from contracts.validation_scoring import EvidenceRequest, ValidationRequest
+from contracts.verdict import (
+    Abstention,
+    Contract,
+    Dimension,
+    EvidenceItem,
+    ScoredDimension,
+    VerdictRequest,
+)
 
 NARROW_CAMPUS = WhatIfChoice(
     change_id="narrow-campus-segment",
@@ -53,3 +67,39 @@ def apply_recorded_change(
         }
     )
     return f"{base.idea}\n\n{NARROW_CAMPUS.description}", revised, "portfolio-narrowed"
+
+
+def live_option(scoring: ValidationRequest) -> WhatIfChoice:
+    return WhatIfChoice(
+        change_id="revise-live-scope",
+        description="Change the target audience or core feature and validate the revised scope.",
+        live=LiveScopeEdit(audience=scoring.idea.audience, feature=scoring.idea.core_features[0]),
+    )
+
+
+def apply_live_change(
+    scoring: ValidationRequest, edit: LiveScopeEdit, run_id: UUID,
+) -> tuple[str, VerdictRequest, ValidationRequest]:
+    idea = scoring.idea
+    audience, feature = " ".join(edit.audience.split()), " ".join(edit.feature.split())
+    before = (" ".join(idea.audience.casefold().split()), " ".join(idea.core_features[0].casefold().split()))
+    if (audience.casefold(), feature.casefold()) == before:
+        raise ValueError("Change the audience or core feature before applying the revision.")
+    description = f"{idea.summary}\n\nRevised audience: {audience}. Revised core feature: {feature}."
+    proposal = type(idea).model_validate({
+        **idea.model_dump(), "version": idea.version + 1,
+        "audience": audience, "core_features": [feature, *(
+            value for value in idea.core_features[1:] if value.casefold() != feature.casefold()
+        )],
+    })
+    requested = ValidationRequest(
+        scope=Scope(kind="run", id=run_id.hex), parent_step="live-what-if",
+        idea=proposal, profile=scoring.profile,
+        evidence=EvidenceRequest(retrieval_queries=list(dict.fromkeys([feature, f"{audience} {feature}"]))),
+    )
+    placeholder = VerdictRequest(
+        run_id=run_id.hex, idea_id=idea.idea_id, version=proposal.version, profile=scoring.profile, evidence=[],
+        scores=[Abstention(status="abstained", dimension=value, reason="Live scoring is pending.",
+                            rubric_version="pending") for value in Dimension],
+    )
+    return description, placeholder, requested

@@ -148,7 +148,7 @@ function ValidateScreen({ profile, profileError, api, token, runId, onRun, goPro
     setWhatIfError('');
     try {
       const started = await api(`/ideas/${idea}/whatif`, {
-        method: 'POST', body: { base_version: version, change_id: choice.change_id },
+        method: 'POST', body: { base_version: version, change_id: choice.change_id, ...(choice.live && { live: choice.live }) },
       });
       onRun(started.run_id);
     } catch (failure) {
@@ -174,7 +174,7 @@ function ValidateScreen({ profile, profileError, api, token, runId, onRun, goPro
     {run?.result && <Verdict run={run} offer={choices?.idea_id === idea ? choices : null}
       applying={applying} whatIfError={whatIfError} apply={apply} compare={compare}
       reviews={reviewState.runId === reviewedRunId ? reviewState.items : []}
-      challenge={run.guidance?.mode === 'live' ? null : challenge} reviewing={reviewing} challengeError={challengeError}
+      challenge={challenge} reviewing={reviewing} challengeError={challengeError}
       openRun={(id) => { onRun(id); window.scrollTo({ top: 0, behavior: 'instant' }); }} />}
   </>;
 }

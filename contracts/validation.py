@@ -107,9 +107,18 @@ class RunWhatIfContext(RunSnapshot):
     request: VerdictRequest
 
 
+WhatIfChange = Literal["narrow-campus-segment", "revise-live-scope"]
+
+
+class LiveScopeEdit(Contract):
+    audience: Term
+    feature: Term
+
+
 class WhatIfChoice(Contract):
-    change_id: Literal["narrow-campus-segment"]
+    change_id: WhatIfChange
     description: NonEmpty
+    live: LiveScopeEdit | None = None
 
 
 class IdeaWhatIf(Contract):
@@ -120,7 +129,14 @@ class IdeaWhatIf(Contract):
 
 class ApplyIdeaWhatIf(Contract):
     base_version: PositiveVersion
-    change_id: Literal["narrow-campus-segment"]
+    change_id: WhatIfChange
+    live: LiveScopeEdit | None = None
+
+    @model_validator(mode="after")
+    def match_edit(self) -> "ApplyIdeaWhatIf":
+        if (self.change_id == "revise-live-scope") != (self.live is not None):
+            raise ValueError("A live revision requires an audience and core feature.")
+        return self
 
 
 class DimensionComparison(Contract):

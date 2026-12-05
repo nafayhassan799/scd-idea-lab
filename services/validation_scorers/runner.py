@@ -110,7 +110,7 @@ class Runner:
         self.workers = workers if workers is not None else WORKERS
 
     async def run_worker(self, worker: Worker, request: ValidationRequest, data: Observation,
-                         as_of: date) -> WorkerResult:
+                         as_of: date, previous: WorkerResult | None = None) -> WorkerResult:
         start = time.monotonic()
         fingerprint = basis(worker, request, data, as_of, self.backend.version)
 
@@ -128,6 +128,10 @@ class Runner:
 
         if data.status == "unavailable":
             return unavailable("unavailable", "The knowledge base could not verify evidence.")
+        if previous is not None and (
+            previous.status == "completed" and previous.worker == worker and previous.basis == fingerprint
+        ):
+            return previous
         try:
             async with asyncio.timeout(self.timeout):
                 outcome = await asyncio.to_thread(self.workers[worker], request, data.hits, as_of)
@@ -145,8 +149,10 @@ class Runner:
         except Exception:  # noqa: BLE001 - this boundary isolates independently failing workers.
             return unavailable("unavailable", "The scoring worker did not return a valid result.")
 
-    async def run(self, request: ValidationRequest, data: Observation, as_of: date | None = None) -> list[WorkerResult]:
+    async def run(self, request: ValidationRequest, data: Observation, as_of: date | None = None,
+                  previous: list[WorkerResult] | None = None) -> list[WorkerResult]:
         day = as_of or datetime.now(UTC).date()
+        saved = {result.worker: result for result in previous or []}
         return list(await asyncio.gather(*(
-            self.run_worker(worker, request, data, day) for worker in WORKER_DIMENSIONS
+            self.run_worker(worker, request, data, day, saved.get(worker)) for worker in WORKER_DIMENSIONS
         )))

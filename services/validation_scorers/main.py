@@ -6,7 +6,7 @@ import os
 import time
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 from uuid import uuid4
 
@@ -15,12 +15,15 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 
 from contracts.validation_scoring import (
+    WORKER_DIMENSIONS,
+    ClaimAudit,
     CompetitionRequest,
     CompetitionResult,
     DemandRequest,
     DemandResult,
     FeasibilityRequest,
     FeasibilityResult,
+    RevisionScoring,
     RiskRequest,
     RiskResult,
     ValidationRequest,
@@ -74,6 +77,7 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
                *, token: str | None = None, backend: ScoringBackend | None = None) -> FastAPI:
     access = token if token is not None else os.getenv("VALIDATION_API_TOKEN", "")
     worker_runner = runner if runner is not None else Runner(backend or DeterministicRubric())
+    audit_runner = Runner(DeterministicRubric())
     counters: Counter[str] = Counter()
     capacity = asyncio.Semaphore(MAX_CONCURRENT_VALIDATIONS)
 
@@ -177,7 +181,8 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
             "abstentions": abstentions, "ts": datetime.now(UTC).isoformat(),
         }), flush=True)
 
-    async def evaluate(request: ValidationRequest, worker: Worker | None = None
+    async def evaluate(request: ValidationRequest, worker: Worker | None = None, *,
+                       audit_day: date | None = None, revision: RevisionScoring | None = None,
                        ) -> ValidationResponse | WorkerResponse:
         if capacity.locked():
             raise SourceFailure("not_ready", retry_after=1)
@@ -196,19 +201,28 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
                 trace(request, evidence, "evidence", round((time.monotonic() - started) * 1000), status)
             counters.update({"retrieval_calls": evidence.searches, "citation_checks": evidence.checks,
                              "evidence_retries": evidence.retries})
-            runtime: Runner = app.state.runner
-            values = context(request, evidence, runtime.backend.version, timestamp.date())
+            runtime: Runner = audit_runner if audit_day else app.state.runner
+            as_of = audit_day or timestamp.date()
+            values = context(request, evidence, runtime.backend.version, as_of)
             verified = [item.evidence for item in evidence.hits]
             if worker:
-                outcome = await runtime.run_worker(worker, request, evidence, timestamp.date())
-                record_outcome(request, evidence, outcome)
+                outcome = await runtime.run_worker(worker, request, evidence, as_of)
+                if audit_day is None:
+                    record_outcome(request, evidence, outcome)
                 return WorkerResponse(
                     **values, observed_at=timestamp, evidence=verified, coverage=evidence.coverage(),
                     result=RESULTS[worker].model_validate(outcome.model_dump()),
                 )
-            workers = await runtime.run(request, evidence, timestamp.date())
+            saved = revision.previous_workers if (
+                revision and evidence.state and evidence.state.model_revision == revision.previous_model_revision
+            ) else []
+            workers = await runtime.run(request, evidence, as_of, saved)
             for outcome in workers:
-                record_outcome(request, evidence, outcome)
+                if any(outcome is item for item in saved):
+                    trace(request, evidence, outcome.worker, 0, "reused",
+                          sum(isinstance(item, Abstention) for item in outcome.scores))
+                else:
+                    record_outcome(request, evidence, outcome)
             verdict = verdict_payload(request.scope, request.idea, request.profile, verified, workers)
             return ValidationResponse(
                 **values, observed_at=timestamp, workers=workers, coverage=evidence.coverage(),
@@ -225,6 +239,19 @@ def create_app(reader: EvidenceReader | None = None, runner: Runner | None = Non
     async def validate(request: ValidationRequest) -> ValidationResponse:
         result = await evaluate(request)
         assert isinstance(result, ValidationResponse)
+        return result
+
+    @app.post("/revise", dependencies=[Depends(authenticate)], responses=ERROR_RESPONSES)
+    async def revise(body: RevisionScoring) -> ValidationResponse:
+        result = await evaluate(body.request, revision=body)
+        assert isinstance(result, ValidationResponse)
+        return result
+
+    @app.post("/audit", dependencies=[Depends(authenticate)], responses=ERROR_RESPONSES)
+    async def audit(body: ClaimAudit) -> WorkerResponse:
+        worker = next(name for name, dimensions in WORKER_DIMENSIONS.items() if body.dimension in dimensions)
+        result = await evaluate(body.request, worker, audit_day=body.as_of)
+        assert isinstance(result, WorkerResponse)
         return result
 
     async def one(request: ValidationRequest, worker: Worker) -> WorkerResponse:

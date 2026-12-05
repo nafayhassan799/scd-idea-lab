@@ -13,12 +13,22 @@ from contracts.guidance import GuidedBudget, Usage
 from contracts.scouting import BudgetRequest, BudgetStatus, FetchResponse, NpmSearch
 from contracts.validation import ValidateInput
 from contracts.validation_scoring import (
+    DETERMINISTIC_SCORER,
+    ClaimAudit,
     EvidenceRequest,
     Proposal,
+    RevisionScoring,
     ValidationRequest,
     ValidationResponse,
+    WorkerResponse,
 )
-from contracts.verdict import Abstention, Dimension, VerdictRequest
+from contracts.verdict import (
+    Abstention,
+    Dimension,
+    DimensionResult,
+    ScoredDimension,
+    VerdictRequest,
+)
 from services.source_api import valid_token
 
 if TYPE_CHECKING:
@@ -123,12 +133,21 @@ class LiveServices:
                 message += " Tool counters could not be read."
         await repository.live_event(claim, "tool_layer", message, "POST /fetch", usage)
 
-    async def score(self, client: httpx2.AsyncClient, request: ValidationRequest) -> ValidationResponse:
+    async def score(self, client: httpx2.AsyncClient, request: ValidationRequest,
+                    previous: ValidationResponse | None = None) -> ValidationResponse:
+        path = "/validate"
+        body = request.model_dump(mode="json")
+        if previous is not None:
+            path = "/revise"
+            body = RevisionScoring(
+                request=request, previous_workers=previous.workers,
+                previous_model_revision=previous.evidence_model_revision,
+            ).model_dump(mode="json")
         async with asyncio.timeout(self.score_seconds):
             for attempt in range(2):
                 response = await client.post(
-                    f"{self.scorer}/validate", headers={"Authorization": f"Bearer {self.score_token}"},
-                    json=request.model_dump(mode="json"),
+                    f"{self.scorer}{path}", headers={"Authorization": f"Bearer {self.score_token}"},
+                    json=body,
                     timeout=httpx2.Timeout(self.score_seconds, connect=5),
                 )
                 if response.status_code != 409 or attempt:
@@ -143,6 +162,35 @@ class LiveServices:
         ):
             raise ValueError("Scoring identifiers do not match the saved run.")
         return result
+
+    async def audit(
+        self, client: httpx2.AsyncClient, request: ValidationRequest, previous: ValidationResponse,
+        score: ScoredDimension,
+    ) -> DimensionResult | None:
+        if previous.index_revision is None or previous.backend != DETERMINISTIC_SCORER or score.model != previous.backend:
+            return None
+        worker = next(item for item in previous.workers if any(slot.dimension == score.dimension for slot in item.scores))
+        pinned = request.model_copy(update={"evidence": request.evidence.model_copy(
+            update={"index_revision": previous.index_revision},
+        )})
+        response = await client.post(
+            f"{self.scorer}/audit", headers={"Authorization": f"Bearer {self.score_token}"},
+            json=ClaimAudit(request=pinned, dimension=score.dimension, as_of=previous.as_of).model_dump(mode="json"),
+        )
+        if response.status_code in {409, 422}:
+            return None
+        response.raise_for_status()
+        audit = WorkerResponse.model_validate_json(response.content)
+        if (
+            audit.scope != request.scope or audit.idea_id != request.idea.idea_id
+            or audit.idea_version != request.idea.version or audit.profile_version != request.profile.version
+            or audit.as_of != previous.as_of or audit.backend != previous.backend
+            or audit.rubric_version != previous.rubric_version or audit.index_revision != previous.index_revision
+            or audit.evidence_model_revision != previous.evidence_model_revision
+            or audit.result.basis != worker.basis or audit.result.status != "completed"
+        ):
+            return None
+        return next(slot for slot in audit.result.scores if slot.dimension == score.dimension)
 
 
 def requests(body: ValidateInput, run_id: str) -> tuple[VerdictRequest, ValidationRequest]:

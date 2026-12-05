@@ -68,6 +68,7 @@ class LiveClaim:
     public_search: str | None
     approval: Approval | None
     scoring_result: ValidationResponse | None
+    previous_result: ValidationResponse | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +154,7 @@ class PostgresRuns:
     async def insert_live_run(
         self, connection: AsyncConnection[DictRow], title: str, idea: str, request: VerdictRequest,
         scoring: ValidationRequest, public_search: str | None, budget: GuidedBudget,
+        *, previous_run_id: UUID | None = None, scored: ValidationResponse | None = None,
     ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
         status: Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL] = (
             RunStatus.WAITING_APPROVAL if public_search else RunStatus.QUEUED
@@ -160,11 +162,17 @@ class PostgresRuns:
         run_id = UUID(request.run_id)
         await self.insert_run(
             connection, title, idea, request, "live", status=status,
-            message="Approve the optional public npm search." if public_search else "Live validation queued.",
+            message=(
+                "Critic removed an unsupported claim. A new verdict is queued." if scored
+                else "Approve the optional public npm search." if public_search else "Live validation queued."
+            ),
+            agent="critic" if scored else "orchestrator",
         )
         await connection.execute(
-            "INSERT INTO live_validation (run_id, scoring_request, public_search) VALUES (%s, %s, %s)",
-            (run_id, Jsonb(scoring.model_dump(mode="json")), public_search),
+            "INSERT INTO live_validation (run_id, scoring_request, public_search, previous_run_id, scoring_result) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (run_id, Jsonb(scoring.model_dump(mode="json")), public_search, previous_run_id,
+             Jsonb(scored.model_dump(mode="json")) if scored else None),
         )
         await connection.execute(
             "INSERT INTO validation_guidance (run_id, budget, mode) VALUES (%s, %s, 'live')",
@@ -435,6 +443,35 @@ class PostgresRuns:
             await self.insert_run(connection, title, idea, request, fixture)
         return True
 
+    async def enqueue_live_revision(
+        self, base: RunWhatIfContext, idea: str, request: VerdictRequest, scoring: ValidationRequest,
+    ) -> bool:
+        owner = UUID(request.profile.user_id)
+        idea_id = UUID(request.idea_id.removeprefix("idea-"))
+        async with self.pool.connection() as connection:
+            if await self.locked_version(connection, idea_id, owner) != base.version:
+                return False
+            await self.insert_live_run(
+                connection, base.title, idea, request, scoring, None, LIVE_BUDGET, previous_run_id=UUID(base.run_id),
+            )
+        return True
+
+    async def live_inputs(
+        self, run_id: UUID, owner: UUID,
+    ) -> tuple[ValidationRequest, ValidationResponse] | None:
+        async with self.pool.connection() as connection:
+            row = await (await connection.execute(
+                "SELECT l.scoring_request, l.scoring_result FROM live_validation l "
+                "JOIN validation_runs r ON r.id = l.run_id WHERE r.id = %s AND r.owner_id = %s",
+                (run_id, owner),
+            )).fetchone()
+        if row is None or row["scoring_result"] is None:
+            return None
+        return (
+            ValidationRequest.model_validate(row["scoring_request"]),
+            ValidationResponse.model_validate(row["scoring_result"]),
+        )
+
     @staticmethod
     async def locked_version(
         connection: AsyncConnection[DictRow], idea_id: UUID, owner: UUID
@@ -485,6 +522,7 @@ class PostgresRuns:
         base: RunWhatIfContext,
         challenge: CompletedChallenge,
         revision: VerdictRequest | None,
+        live: tuple[ValidationRequest, ValidationResponse] | None = None,
     ) -> CompletedChallenge | None:
         owner = UUID(base.request.profile.user_id)
         idea_id = UUID(base.idea_id.removeprefix("idea-"))
@@ -505,15 +543,16 @@ class PostgresRuns:
             if latest != base.version:
                 return None
             if revision is not None:
-                await self.insert_run(
-                    connection,
-                    base.title,
-                    base.idea,
-                    revision,
-                    base.fixture,
-                    message="Critic removed an unsupported claim. A new verdict is queued.",
-                    agent="critic",
-                )
+                if live is not None:
+                    scoring, scored = live
+                    await self.insert_live_run(
+                        connection, base.title, base.idea, revision, scoring, None, LIVE_BUDGET, scored=scored,
+                    )
+                else:
+                    await self.insert_run(
+                        connection, base.title, base.idea, revision, base.fixture,
+                        message="Critic removed an unsupported claim. A new verdict is queued.", agent="critic",
+                    )
             await connection.execute(
                 "INSERT INTO validation_claim_challenges (run_id, dimension, review) VALUES (%s, %s, %s)",
                 (run_id, dimension, Jsonb(challenge.model_dump(mode="json"))),
@@ -593,8 +632,10 @@ class PostgresRuns:
             live = None
             if row["fixture"] == "live":
                 details = await (await connection.execute(
-                    "SELECT l.scoring_request, l.public_search, l.scoring_result, g.approval "
-                    "FROM live_validation l JOIN validation_guidance g USING (run_id) WHERE l.run_id = %s",
+                    "SELECT l.scoring_request, l.public_search, l.scoring_result, g.approval, "
+                    "previous.scoring_result AS previous_result FROM live_validation l "
+                    "JOIN validation_guidance g USING (run_id) "
+                    "LEFT JOIN live_validation previous ON previous.run_id = l.previous_run_id WHERE l.run_id = %s",
                     (row["id"],),
                 )).fetchone()
                 assert details is not None
@@ -602,6 +643,7 @@ class PostgresRuns:
                     ValidationRequest.model_validate(details["scoring_request"]), details["public_search"],
                     details["approval"],
                     ValidationResponse.model_validate(details["scoring_result"]) if details["scoring_result"] else None,
+                    ValidationResponse.model_validate(details["previous_result"]) if details["previous_result"] else None,
                 )
             message = "Loaded live validation inputs." if live else "Loaded recorded evidence and scores."
             await self.add_event(
