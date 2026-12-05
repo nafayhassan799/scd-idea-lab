@@ -11,6 +11,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from contracts.inference import HOSTED_MODEL, HostedResponse
 from contracts.scouting import Scope
@@ -35,7 +36,7 @@ def verify_hosted(report: dict, dataset: Path, reviews: Path, ledger: Path, trac
         raise ValueError("Hosted measurement IDs do not match the reviewed held-out split.")
     if not ledger.is_file() or not traces.is_file():
         raise ValueError("The M5 ledger and trace export are required.")
-    observed = {}
+    observed: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     with traces.open(encoding="utf-8-sig") as stream:
         for line in stream:
             if not line.lstrip().startswith("{"):
@@ -79,7 +80,7 @@ def verify_hosted(report: dict, dataset: Path, reviews: Path, ledger: Path, trac
             timestamp = datetime.fromisoformat(trace["ts"])
             if (trace.get("cache_hit") is not False or trace.get("budget_status") != "reserved"
                     or trace.get("model") != HOSTED_MODEL
-                    or type(latency) not in (int, float) or not math.isfinite(latency) or latency < 0
+                    or isinstance(latency, bool) or not isinstance(latency, (int, float)) or not 0 <= latency < math.inf
                     or timestamp.tzinfo is None or not attempt["created"] <= timestamp.timestamp() <= attempt["created"] + 300
                     or response.input_tokens is None or response.input_tokens <= 0
                     or response.output_tokens is None or response.output_tokens <= 0
