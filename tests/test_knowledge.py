@@ -235,11 +235,16 @@ class KnowledgeIntegrationTests(TestCase):
         export_token = "e" * 40
         auth = {"Authorization": f"Bearer {export_token}"}
         with TestClient(create_app(self.index, token=api_token, analytics_token=export_token)) as api:
+            read_auth = {"Authorization": f"Bearer {api_token}"}
+            self.assertEqual(api.get("/revision", headers=auth).status_code, 401)
+            state = api.get("/revision", headers=read_auth).raise_for_status().json()
             self.assertEqual(api.get("/analytics/records", headers={"Authorization": f"Bearer {api_token}"}).status_code, 401)
             self.assertEqual(api.get("/analytics/records", params={"limit": 81}, headers=auth).status_code, 422)
             response = api.get("/analytics/records", params={"limit": 2}, headers=auth)
             self.assertEqual(response.status_code, 200, response.text)
             page = AnalyticsPage.model_validate(response.json())
+            self.assertEqual(state["index_revision"], page.index_revision)
+            self.assertEqual(state["model_revision"], page.model_revision)
             self.assertEqual(page.manifest.cards, 1)
             self.assertEqual(page.manifest.records, 3)
             self.assertEqual(len(page.records[0].embedding), 384)
