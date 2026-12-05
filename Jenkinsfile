@@ -163,7 +163,7 @@ pipeline {
                             running=0
                             for attempt in $(seq 1 90); do
                                 if kubectl --context idea-lab-p7 -n idea-validator get pods -l app=trends -o json | \
-                                  .venv-ci/bin/python -c 'import json,os,sys; p=json.load(sys.stdin); sys.exit(0 if any(not x["metadata"].get("deletionTimestamp") and any(c.get("image")==os.environ["TRENDS_REF"] and "running" in c.get("state",{}) for c in x.get("status",{}).get("containerStatuses",[])) for x in p["items"]) else 1)'; then running=1; break; fi
+                                  .venv-ci/bin/python -c 'import json,os,sys; p=json.load(sys.stdin); digest=os.environ["TRENDS_REF"].split("@",1)[1]; sys.exit(0 if any(not x["metadata"].get("deletionTimestamp") and any(c.get("imageID", "").endswith(digest) and "running" in c.get("state",{}) for c in x.get("status",{}).get("containerStatuses",[])) for x in p["items"]) else 1)'; then running=1; break; fi
                                 sleep 2
                             done
                             test "$running" = 1
