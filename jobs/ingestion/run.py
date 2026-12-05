@@ -8,8 +8,10 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
+from pydantic import TypeAdapter
+
 from contracts.producer_trace import ProducerTrace
-from contracts.scouting import Scope, ScoutRequest, ScoutResponse, Source
+from contracts.scouting import Scope, ScoutRequest, ScoutResponse, Source, StepId
 from jobs.ingestion.collect import plan
 from jobs.ingestion.index import ingest
 from jobs.ingestion.normalize import matches_query
@@ -73,9 +75,11 @@ if __name__ == "__main__":
     parser.add_argument("--scope-id", help="Optional existing evaluation/capture job ID.")
     parser.add_argument("--parent-step")
     args = parser.parse_args()
+    scope = Scope(kind="job", id=args.scope_id) if args.scope_id else None
+    parent = TypeAdapter(StepId).validate_python(args.parent_step) if args.parent_step else None
     report = run(args.snapshot)
     event = ProducerTrace(
-        scope=Scope(kind="job", id=args.scope_id or report["run_id"]), parent_step=args.parent_step,
+        scope=scope or Scope(kind="job", id=report["run_id"]), parent_step=parent,
         step_id=report["run_id"], agent="ingestion", kind="decision", tool="snapshot_index",
         status="partial" if report["source_errors"] else "completed", index_revision=report["index_revision"],
         latency_ms=report["latency_ms"], evidence_count=report["corpus"]["cards"], ts=datetime.now(UTC),
