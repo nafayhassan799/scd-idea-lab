@@ -187,6 +187,8 @@ pipeline {
         }
         always {
             sh 'docker rm -f "idea-lab-p7-delivery-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
+        }
+        cleanup {
             script { if (env.RESULTS_READY == 'true') { archiveArtifacts artifacts: "${env.RESULTS_DIR}/**", allowEmptyArchive: true } }
         }
     }
