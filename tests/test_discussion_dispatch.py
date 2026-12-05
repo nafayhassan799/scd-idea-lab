@@ -5,11 +5,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, patch
 
 import httpx2
 
 from contracts.discussion_approval import DiscussionPlan
-from services.orchestrator.discussion import collect
+from contracts.scouting import BudgetStatus
+from services.orchestrator.discussion import collect, collect_and_index
 from services.tools.discussions import github_issue
 from services.tools.fetcher import Fetcher
 from services.tools.main import create_app
@@ -21,6 +23,47 @@ TOKEN_B = "b" * 40
 
 
 class DiscussionDispatchTests(IsolatedAsyncioTestCase):
+    async def test_indexing_requires_a_persisted_approval_and_a_still_valid_lease(self):
+        plan = DiscussionPlan.model_validate({
+            "scope": {"kind": "run", "id": "test-run"}, "topic": "scheduling",
+            "card_id": "card-fixture", "product_source_id": "source-fixture",
+            "targets": [{"operation": "github_issue", "repository": "fixture/product", "number": 7}],
+        })
+        now = datetime(2026, 12, 6, tzinfo=UTC)
+        item = github_issue({"number": 7, "html_url": "https://github.com/fixture/product/issues/7",
+                             "title": "Issue", "body": "Booking times conflict for a small team.",
+                             "created_at": "2026-01-01T00:00:00Z"},
+                            "fixture/product", 7, "scheduling", now, "reviewed-origin")
+        assert item
+        usage = BudgetStatus(scope=plan.scope, approval_id=plan.scope.id, pages=1, steps=1,
+                             pages_used=1, steps_used=1)
+        repo = AsyncMock()
+        request_count = []
+
+        def handler(request):
+            request_count.append(request.url.path)
+            return httpx2.Response(200, json={"index_revision": "fixture:1", "changed": 1})
+
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            with patch("services.orchestrator.discussion.collect", new_callable=AsyncMock, return_value=([item], usage)) as fetch:
+                repo.approved_discussion_plan.return_value = None
+                self.assertIsNone(await collect_and_index(repo, object(), client, tools_url="http://tools:8000",
+                                                         kb_url="http://kb:8000", budget_token=TOKEN_A,
+                                                         fetch_token=TOKEN_B, write_token="c" * 40))
+                fetch.assert_not_awaited()
+                repo.approved_discussion_plan.side_effect = [plan, None]
+                with self.assertRaises(ValueError):
+                    await collect_and_index(repo, object(), client, tools_url="http://tools:8000",
+                                            kb_url="http://kb:8000", budget_token=TOKEN_A,
+                                            fetch_token=TOKEN_B, write_token="c" * 40)
+                self.assertEqual(request_count, [])
+                repo.approved_discussion_plan.side_effect = [plan, plan]
+                result = await collect_and_index(repo, object(), client, tools_url="http://tools:8000",
+                                                 kb_url="http://kb:8000", budget_token=TOKEN_A,
+                                                 fetch_token=TOKEN_B, write_token="c" * 40)
+        self.assertIsNotNone(result)
+        self.assertEqual(request_count, ["/internal/discussions"])
+
     async def test_real_m5_budget_and_allowlist_are_enforced_with_synthetic_upstream(self):
         plan = DiscussionPlan.model_validate({
             "scope": {"kind": "run", "id": "dispatch-test"}, "topic": "scheduling",
