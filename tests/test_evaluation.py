@@ -118,7 +118,7 @@ class ReferenceAndTraceTests(TestCase):
                 "tokens_measured_outputs": len(ids), "external_cost_usd": 0.001,
             }
             report_path.write_text(json.dumps(report), encoding="utf-8")
-            self.assertTrue(read_scoring_report(report_path, review_path)[1])
+            self.assertFalse(read_scoring_report(report_path, review_path)[1])
             review_path.write_text(json.dumps(reviews, indent=2), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "supplied student reviews"):
                 read_scoring_report(report_path, review_path)
