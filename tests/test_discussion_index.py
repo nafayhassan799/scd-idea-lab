@@ -5,6 +5,9 @@ from datetime import UTC, datetime
 from unittest import TestCase, skipUnless
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
+from contracts.discussion_approval import DiscussionPlan
 from contracts.knowledge import SearchRequest
 from contracts.scouting import Scope
 from contracts.trends import AnalyticsQuery
@@ -12,6 +15,8 @@ from jobs.ingestion.discussion_index import index_discussions
 from jobs.ingestion.index import ingest
 from services.kb.analytics import export_page
 from services.kb.database import connect
+from services.kb.discussion_policy import DiscussionPolicy
+from services.kb.main import create_app
 from services.kb.search import SearchIndex
 from services.tools.discussions import github_issue, hn_comment
 from tests.test_knowledge import sample
@@ -59,8 +64,23 @@ class DiscussionIndexTests(TestCase):
                                 "(SELECT count(*) FROM source_record) AS sources").fetchone()
         with self.assertRaises(ValueError):
             index_discussions(DSN, embedder, [(issue, card_id)], affiliations={})
-        state, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)],
-                                         affiliations=affiliations)
+        plan = DiscussionPlan.model_validate({
+            "scope": {"kind": "run", "id": "discussion-test"}, "topic": "planning",
+            "card_id": card_id, "product_source_id": product.record_id,
+            "targets": [{"operation": "github_issue", "repository": repo, "number": 17},
+                        {"operation": "hn_comment", "item_id": comment_id}],
+        })
+        policy = DiscussionPolicy(frozenset({("github_issue", f"{repo}#17", "planning", reviewed_origin),
+                                             ("hn_comment", str(comment_id), "planning", reviewed_origin)}),
+                                  card_id, product.record_id)
+        with TestClient(create_app(index=SearchIndex(DSN, embedder), cache=object(), token="r" * 40,
+                                   analytics_token="a" * 40, discussion_token="w" * 40,
+                                   discussion_policy=policy)) as api:
+            response = api.post("/internal/discussions", headers={"Authorization": "Bearer " + "w" * 40},
+                                json={"plan": plan.model_dump(mode="json"), "approval_hash": plan.fingerprint(),
+                                      "evidence": [issue.model_dump(mode="json"), comment.model_dump(mode="json")]})
+        self.assertEqual(response.status_code, 200, response.text)
+        state, count = response.json()["index_revision"], response.json()["changed"]
         self.assertEqual(count, 2)
         replay, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)],
                                           affiliations=affiliations)

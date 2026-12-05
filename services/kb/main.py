@@ -6,6 +6,7 @@ import time
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from threading import Lock
 from typing import Annotated, Any
 from uuid import uuid4
@@ -16,6 +17,7 @@ from pydantic import TypeAdapter, ValidationError
 from redis import Redis
 from redis.exceptions import RedisError
 
+from contracts.discussion_ingest import DiscussionIngest, DiscussionIngestResult
 from contracts.knowledge import IdeaCard, SearchHit, SearchRequest, SearchResponse
 from contracts.trends import (
     AnalyticsPage,
@@ -23,17 +25,21 @@ from contracts.trends import (
     AnalyticsState,
     KnowledgeRevision,
 )
+from jobs.ingestion.discussion_index import index_discussions
 from services.kb.analytics import RevisionConflict, export_page, get_state
 from services.kb.database import migrate
+from services.kb.discussion_policy import DiscussionPolicy
 from services.kb.embeddings import MiniLM
 from services.kb.search import RETRIEVAL_VERSION, SearchIndex, cache_key
 from services.source_api import (
     ERROR_RESPONSES,
+    BoundedBody,
     Credential,
     SourceFailure,
     add_error_handlers,
     authorize,
     bearer,
+    valid_token,
 )
 
 HitList = TypeAdapter(list[SearchHit])
@@ -42,9 +48,11 @@ HitList = TypeAdapter(list[SearchHit])
 def create_app(
     index: SearchIndex | None = None, *, cache: Redis | None = None,
     token: str | None = None, ttl: int | None = None, analytics_token: str | None = None,
+    discussion_token: str | None = None, discussion_policy: DiscussionPolicy | None = None,
 ) -> FastAPI:
     expected = token if token is not None else os.getenv("KB_API_TOKEN", "")
     export_token = analytics_token if analytics_token is not None else os.getenv("KB_ANALYTICS_TOKEN", "")
+    write_token = discussion_token if discussion_token is not None else os.getenv("KB_DISCUSSION_TOKEN", "")
     cache_ttl = ttl if ttl is not None else int(os.getenv("KB_CACHE_TTL", "300"))
     if cache_ttl < 1:
         raise ValueError("KB_CACHE_TTL must be positive.")
@@ -64,6 +72,14 @@ def create_app(
         )
         application.state.index = runtime
         application.state.cache = redis
+        policy = discussion_policy
+        policy_path = os.getenv("KB_DISCUSSION_POLICY", "")
+        if policy is None and policy_path:
+            try:
+                policy = DiscussionPolicy.load(Path(policy_path))
+            except (OSError, ValueError, KeyError, TypeError):
+                policy = None
+        application.state.discussion_policy = policy
         try:
             yield
         finally:
@@ -71,6 +87,7 @@ def create_app(
                 redis.close()
 
     app = FastAPI(title="Idea Lab Knowledge Base", version="1", lifespan=lifespan)
+    app.add_middleware(BoundedBody)
     add_error_handlers(app)
 
     def authenticate(credentials: Annotated[Credential, Depends(bearer)]) -> None:
@@ -78,6 +95,26 @@ def create_app(
 
     def authenticate_export(credentials: Annotated[Credential, Depends(bearer)]) -> None:
         authorize(export_token, credentials)
+
+    @app.post("/internal/discussions", responses=ERROR_RESPONSES)
+    def ingest_discussion(body: DiscussionIngest, credentials: Annotated[Credential, Depends(bearer)]) -> DiscussionIngestResult:
+        if not valid_token(write_token) or write_token in {expected, export_token}:
+            raise SourceFailure("not_ready")
+        authorize(write_token, credentials)
+        policy: DiscussionPolicy | None = app.state.discussion_policy
+        if policy is None:
+            raise SourceFailure("not_ready")
+        try:
+            affiliations = policy.authorize(body.plan, body.evidence)
+            runtime: SearchIndex = app.state.index
+            state, changed = index_discussions(runtime.dsn, runtime.embedder,
+                                               [(item, body.plan.card_id) for item in body.evidence],
+                                               affiliations=affiliations)
+        except ValueError as exc:
+            raise HTTPException(422, "Discussion scope or identity is invalid.") from exc
+        except psycopg.Error as exc:
+            raise SourceFailure("not_ready") from exc
+        return DiscussionIngestResult(index_revision=state, changed=changed)
 
     @app.get("/analytics/state", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate_export)])
     def analytics_state() -> AnalyticsState:
