@@ -15,7 +15,7 @@ import httpx2
 from fastapi import Depends, FastAPI, Response
 
 from contracts.validation_scoring import BackendDecision, RubricTask
-from jobs.scoring_model.prompts import PROMPT_VERSION, rubrics
+from jobs.scoring_model.prompts import rubrics
 from services.scoring_model.engine import Generator, LocalEngine
 from services.scoring_model.service import Scoring, ToolClient, tool_url
 from services.source_api import (
@@ -99,7 +99,7 @@ def create_app(engine: Generator | None = None, fallback: ToolClient | None = No
     def metrics() -> dict:
         engine_state = app.state.scoring.engine
         return {"schema_version": "1", "deployment": release, "model": engine_state.model_id if engine_state else None,
-                "prompt_version": PROMPT_VERSION, "counts": dict(stats)}
+                "prompt_version": app.state.scoring.prompt_version, "counts": dict(stats)}
 
     @app.post("/score", dependencies=[Depends(authenticated)], responses=ERROR_RESPONSES)
     async def score(task: RubricTask, response: Response) -> BackendDecision:
@@ -122,7 +122,10 @@ def create_app(engine: Generator | None = None, fallback: ToolClient | None = No
                 "step_id": uuid4().hex, "agent": "model", "kind": "model_call", "tool": "score",
                 "dimension": task.dimension.value, "model": result.decision.model, "deployment": release,
                 "route": result.route, "fallback_status": result.fallback_status, "rubric_version": task.rubric_version,
-                "prompt_version": PROMPT_VERSION, "latency_ms": latency, "retries": result.retries,
+                "evidence_count": len(task.qualifying_ids), "abstentions": int(result.decision.score is None),
+                "abstention_code": (None if result.decision.score is not None else
+                                    ("no_admissible_evidence" if not task.qualifying_ids else result.route)),
+                "prompt_version": app.state.scoring.prompt_version, "latency_ms": latency, "retries": result.retries,
                 "tokens_in": result.input_tokens, "tokens_out": result.output_tokens,
                 "accounted_usd_micros": result.usd_micros, "ts": datetime.now(UTC).isoformat(),
             }), flush=True)

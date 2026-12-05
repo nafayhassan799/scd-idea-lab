@@ -19,7 +19,9 @@ from contracts.validation_scoring import (
 from contracts.verdict import ScoredDimension
 from jobs.scoring_model.artifacts import sha256, write_json
 from jobs.scoring_model.dataset import Example
+from jobs.scoring_model.human import load_reviews
 from jobs.scoring_model.prompts import messages, parse_output, rubrics
+from jobs.scoring_model.quality import check
 from jobs.scoring_model.train import check_split
 from services.scoring_model.engine import LocalEngine
 from services.validation_scorers.evidence import Observation
@@ -27,9 +29,21 @@ from services.validation_scorers.model import DeterministicRubric
 from services.validation_scorers.runner import Runner
 
 
-def select(rows: list[Example], compact: bool) -> list[Example]:
+def select(rows: list[Example], compact: bool, *, diverse: bool = False) -> list[Example]:
     if not compact:
         return rows
+    if diverse:
+        chosen, used = [], set()
+        for dimension in sorted({row.task.dimension for row in rows}):
+            for abstains in (False, True):
+                eligible = [row for row in rows if row.task.dimension == dimension
+                            and (row.target.score is None) == abstains]
+                if not eligible:
+                    raise ValueError("Validation preview requires both decision types in every dimension.")
+                row = next((row for row in eligible if row.family_id not in used), eligible[0])
+                chosen.append(row)
+                used.add(row.family_id)
+        return chosen
     seen = set()
     chosen = []
     for row in rows:
@@ -88,6 +102,9 @@ def metrics(rows: list[dict]) -> dict:
         "citation_outputs_checked": len(checked),
         "reference_supporting_citations": correct_citations, "predicted_citations": predicted_citations,
         "matched_score_pairs": len(paired),
+        "numeric_predictions": len(predicted_scores),
+        "numeric_coverage": round(len(paired) / len(scored), 4) if scored else None,
+        "invalid_citation_outputs": sum(not row["citation_valid"] for row in checked),
         "mae_on_matched_score_pairs": round(statistics.mean(paired), 4) if paired else None,
         "within_one_count_on_all_reference_scored": sum(error <= 1 for error in paired),
         "correct_abstentions": sum(row["prediction"] is not None and row["prediction"]["score"] is None
@@ -118,7 +135,7 @@ def observe(row: Example, model: LocalEngine | None, specs: dict, timeout: float
                 prediction = None
                 raise ValueError("Baseline cited inadmissible IDs.")
         else:
-            generated = model.generate(messages(row.task, specs[row.task.dimension]), timeout)
+            generated = model.generate(messages(row.task, specs[row.task.dimension], version=model.prompt_version), timeout)
             raw, input_tokens, output_tokens = generated.text, generated.input_tokens, generated.output_tokens
             payload = json.loads(raw)
             valid_json = True
@@ -142,7 +159,11 @@ def run(rows: list[Example], names: list[str], args: argparse.Namespace) -> dict
     specs = rubrics()
     report: dict[str, Any] = {
         "test_sha256": sha256(args.dataset / "test.jsonl"),
-        "reference": "unreviewed Codex-assisted synthetic labels", "selected_ids": [row.example_id for row in rows],
+        "split": args.split, "split_sha256": sha256(args.dataset / f"{args.split}.jsonl"),
+        "dataset_version": "m10-candidates-v1", "rubric_version": "m9-validation-v1",
+        "reference": "student_checked_heldout" if args.reviews else "unreviewed Codex-assisted synthetic labels",
+        "review_sha256": sha256(args.reviews) if args.reviews else None,
+        "selected_ids": [row.example_id for row in rows],
         "models": {},
     }
     args.output.mkdir(parents=True, exist_ok=True)
@@ -167,7 +188,16 @@ def run(rows: list[Example], names: list[str], args: argparse.Namespace) -> dict
                 stream.flush()
                 print(f"{name} {row.example_id} {found['latency_ms']:.1f} ms", flush=True)
         results = metrics(outputs)
+        if args.split == "validation":
+            results["provisional_gate"] = check(results)
+        results["by_dimension"] = {
+            dimension: metrics([record for record in outputs if record["dimension"] == dimension])
+            for dimension in sorted({record["dimension"] for record in outputs})
+        }
         results["model_id"] = engine.model_id if engine else DeterministicRubric.version
+        results["prompt_version"] = engine.prompt_version if engine else None
+        if engine is not None and name == "tuned":
+            results["weight_artifact_bytes"] = sum(path.stat().st_size for path in args.adapter.glob("*.safetensors"))
         results["process_peak_sampled_rss_bytes"] = peak_rss
         results["gpu_peak_allocated_bytes"] = (
             engine.torch.cuda.max_memory_allocated() if engine and engine.torch.cuda.is_available() else None
@@ -190,13 +220,21 @@ def main() -> None:
     cli.add_argument("--adapter", type=Path, default=Path(".idea-lab-data/m10/adapter"))
     cli.add_argument("--models", nargs="+", choices=("baseline", "base", "tuned"), default=["baseline", "base", "tuned"])
     cli.add_argument("--compact", action="store_true", help="Use one scored and one abstention case per dimension.")
+    cli.add_argument("--split", choices=("test", "validation"), default="test")
+    cli.add_argument("--reviews", type=Path, help="Completed independent hand checks for the full test partition.")
     cli.add_argument("--device", default="auto")
     cli.add_argument("--cpu-dtype", choices=("float16", "float32"), default="float32")
     cli.add_argument("--timeout", type=float, default=45)
     cli.add_argument("--context", type=int, default=1024)
     cli.add_argument("--output-tokens", type=int, default=112)
     args = cli.parse_args()
-    print(json.dumps(run(select(check_split(args.dataset, "test"), args.compact), args.models, args), indent=2))
+    rows = check_split(args.dataset, args.split)
+    if args.reviews:
+        if args.split != "test" or args.compact:
+            cli.error("Human-reference evaluation requires the full test split.")
+        rows = load_reviews(rows, args.reviews)
+    rows = select(rows, args.compact, diverse=args.split == "validation")
+    print(json.dumps(run(rows, args.models, args), indent=2))
 
 
 if __name__ == "__main__":

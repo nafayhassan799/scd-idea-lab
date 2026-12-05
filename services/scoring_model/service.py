@@ -15,7 +15,12 @@ import httpx2
 
 from contracts.inference import ABSTENTION_MODEL, HostedInference, HostedResponse
 from contracts.validation_scoring import BackendDecision, RubricTask
-from jobs.scoring_model.prompts import PromptTooLong, messages, parse_output
+from jobs.scoring_model.prompts import (
+    PROMPT_VERSION,
+    PromptTooLong,
+    messages,
+    parse_output,
+)
 from services.scoring_model.engine import Generation, Generator
 
 PRIVATE = re.compile(
@@ -85,6 +90,7 @@ class Scoring:
     def __init__(self, engine: Generator | None, fallback: ToolClient | None, *, local_seconds: float = 35,
                  hosting_seconds: float = 12):
         self.engine = engine
+        self.prompt_version = getattr(engine, "prompt_version", PROMPT_VERSION)
         self.fallback = fallback
         self.local_seconds = local_seconds
         self.hosting_seconds = hosting_seconds
@@ -120,7 +126,7 @@ class Scoring:
         if not task.qualifying_ids:
             return abstain("No qualifying evidence supports this dimension.")
         try:
-            initial = messages(task, rubric)
+            initial = messages(task, rubric, version=self.prompt_version)
         except PromptTooLong:
             return abstain("The verified evidence exceeds the scoring context budget.")
         engine = self.engine
@@ -132,7 +138,7 @@ class Scoring:
                 if timeout <= 0.05:
                     break
                 try:
-                    prompt = messages(task, rubric, corrective=True) if attempt else initial
+                    prompt = messages(task, rubric, corrective=True, version=self.prompt_version) if attempt else initial
                     retries += attempt
                     generated = await self.local(partial(engine.generate, prompt), timeout)
                     checked = parse_output(generated.text, task, engine.model_id)

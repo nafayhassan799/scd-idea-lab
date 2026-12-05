@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 from jobs.scoring_model.artifacts import base_pin, verify, verify_base
 from jobs.scoring_model.manifest import read_manifest
-from jobs.scoring_model.prompts import PromptTooLong
+from jobs.scoring_model.prompts import PROMPT_VERSION, PROMPT_VERSIONS, PromptTooLong
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,8 @@ def load_adapter_manifest(directory: Path) -> dict:
         or manifest["steps_completed"] < 1 or not required <= manifest["files"].keys()
     ):
         raise ValueError("Artifact does not match a completed run against the pinned base.")
+    if manifest.get("prompt_version", PROMPT_VERSION) not in PROMPT_VERSIONS:
+        raise ValueError("Artifact uses an unsupported prompt version.")
     verify(directory, manifest["files"])
     return manifest
 
@@ -55,11 +57,12 @@ def identity(manifest: dict) -> str:
 
 class LocalEngine:
     def __init__(self, model: Any, tokenizer: Any, torch: Any, model_id: str, context: int = 1024,
-                 max_new_tokens: int = 160):
+                 max_new_tokens: int = 160, prompt_version: str = PROMPT_VERSION):
         self.model, self.tokenizer, self.torch = model, tokenizer, torch
         self.model_id = model_id
         self.context = context
         self.max_new_tokens = max_new_tokens
+        self.prompt_version = prompt_version
 
     @classmethod
     def load(cls, artifact: Path, base: Path, device: str = "auto", *, use_base: bool = False,
@@ -107,7 +110,8 @@ class LocalEngine:
             )
         model.eval()
         name = identity(manifest) if manifest else "qwen2.5-1.5b-base-" + base_pin()["revision"][:12]
-        return cls(model, tokenizer, torch, name, context, max_new_tokens)
+        return cls(model, tokenizer, torch, name, context, max_new_tokens,
+                   manifest.get("prompt_version", PROMPT_VERSION) if manifest else PROMPT_VERSION)
 
     def generate(self, messages: list[dict[str, str]], timeout: float) -> Generation:
         started = time.monotonic()

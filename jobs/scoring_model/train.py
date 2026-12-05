@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import random
+import re
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -11,7 +12,16 @@ from typing import Any
 
 from jobs.scoring_model.artifacts import files, sha256, verify_base, write_json
 from jobs.scoring_model.dataset import Example, load
-from jobs.scoring_model.prompts import PROMPT_VERSION, messages, rubrics, target_text
+from jobs.scoring_model.prompts import (
+    PROMPT_VERSION,
+    PROMPT_VERSIONS,
+    messages,
+    rubrics,
+    target_text,
+)
+
+Batch = tuple[list[int], list[float]]
+DECISION_VALUES = re.compile(r'"(?:score|confidence)":(null|[0-9]+(?:\.[0-9]+)?)')
 
 
 def check_split(data: Path, name: str) -> list[Example]:
@@ -25,19 +35,31 @@ def check_split(data: Path, name: str) -> list[Example]:
     return rows
 
 
-def tokenize(tokenizer: Any, row: Example, specs: dict, maximum: int) -> tuple[list[int], int]:
+def decision_weights(text: str, offsets: list[tuple[int, int]], weight: float) -> list[float]:
+    ranges = [match.span(1) for match in DECISION_VALUES.finditer(text)]
+    if len(ranges) != 2:
+        raise ValueError("Expected both decision values in the completion.")
+    return [weight if any(start < right and end > left for left, right in ranges) else 1.0
+            for start, end in offsets]
+
+
+def tokenize(tokenizer: Any, row: Example, specs: dict, maximum: int,
+             version: str = PROMPT_VERSION, weight: float = 1.0) -> Batch:
     prefix = tokenizer.apply_chat_template(
-        messages(row.task, specs[row.task.dimension]), tokenize=True, add_generation_prompt=True,
+        messages(row.task, specs[row.task.dimension], version=version), tokenize=True, add_generation_prompt=True,
     )
-    completion = tokenizer.encode(target_text(row.target), add_special_tokens=False)
+    text = target_text(row.target)
+    encoded = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)
+    completion = encoded.input_ids
     completion.append(tokenizer.eos_token_id)
     if len(prefix) + len(completion) > maximum:
         raise ValueError(f"{row.example_id} exceeds context limit {maximum}; preserve all admitted evidence.")
-    return prefix + completion, len(completion)
+    return prefix + completion, [*decision_weights(text, encoded.offset_mapping, weight), 1.0]
 
 
-def batches(tokenizer: Any, rows: Iterable[Example], specs: dict, maximum: int) -> list[tuple[list[int], int]]:
-    return [tokenize(tokenizer, row, specs, maximum) for row in rows]
+def batches(tokenizer: Any, rows: Iterable[Example], specs: dict, maximum: int,
+            version: str, weight: float) -> list[Batch]:
+    return [tokenize(tokenizer, row, specs, maximum, version, weight) for row in rows]
 
 
 def prepare(args: argparse.Namespace, torch: Any):
@@ -77,19 +99,22 @@ def prepare(args: argparse.Namespace, torch: Any):
     return model, tokenizer, pin, targets
 
 
-def loss_for(torch: Any, model: Any, batch: tuple[list[int], int]) -> Any:
-    tokens, length = batch
+def loss_for(torch: Any, model: Any, batch: Batch) -> Any:
+    tokens, weights = batch
+    length = len(weights)
     input_ids = torch.tensor([tokens], device=model.get_input_embeddings().weight.device)
     # Only completion positions contribute to cross entropy, including the first output
     # predicted from the final prompt token. This also avoids allocating prompt-only logits.
     outputs = model(input_ids=input_ids, use_cache=False, logits_to_keep=length + 1)
-    return torch.nn.functional.cross_entropy(
+    losses = torch.nn.functional.cross_entropy(
         outputs.logits[:, :-1, :].reshape(-1, outputs.logits.shape[-1]).float(),
-        input_ids[:, -length:].reshape(-1),
+        input_ids[:, -length:].reshape(-1), reduction="none",
     )
+    importance = losses.new_tensor(weights)
+    return (losses * importance).sum() / importance.sum()
 
 
-def evaluate(torch: Any, model: Any, held: list[tuple[list[int], int]]) -> float:
+def evaluate(torch: Any, model: Any, held: list[Batch]) -> float:
     model.eval()
     with torch.inference_mode():
         result = sum(float(loss_for(torch, model, item).item()) for item in held) / len(held)
@@ -118,8 +143,10 @@ def train(args: argparse.Namespace) -> dict:
     start = time.perf_counter()
     model, tokenizer, pin, targets = prepare(args, torch)
     specs = rubrics()
-    training = batches(tokenizer, check_split(args.dataset, "train"), specs, args.context)
-    validation = batches(tokenizer, check_split(args.dataset, "validation"), specs, args.context)
+    training = batches(tokenizer, check_split(args.dataset, "train"), specs, args.context,
+                       args.prompt_version, args.decision_weight)
+    validation = batches(tokenizer, check_split(args.dataset, "validation"), specs, args.context,
+                         args.prompt_version, args.decision_weight)
     sample = validation[:args.validation_examples]
     if not sample:
         raise ValueError("The validation set is empty.")
@@ -163,6 +190,17 @@ def train(args: argparse.Namespace) -> dict:
                 stream.write(json.dumps(point) + "\n")
                 stream.flush()
                 print(json.dumps(point), flush=True)
+                if step == args.checkpoint_step:
+                    path = args.output / f"step-{step}"
+                    model.save_pretrained(path, safe_serialization=True)
+                    tokenizer.save_pretrained(path)
+                    write_json(path / "m10-manifest.json", {
+                        "schema_version": "1", "kind": "qlora-adapter" if gpu else "lora-adapter",
+                        "base_repository": pin["repository"], "base_revision": pin["revision"],
+                        "base_sha256": pin["files"]["model.safetensors"], "prompt_version": args.prompt_version,
+                        "steps_completed": step, "training_examples_seen": examples_seen,
+                        "files": files(path, (".jinja", ".json", ".safetensors", ".txt")),
+                    })
                 if args.max_steps and step >= args.max_steps:
                     break
             if args.max_steps and step >= args.max_steps:
@@ -176,7 +214,8 @@ def train(args: argparse.Namespace) -> dict:
         "schema_version": "1", "kind": "qlora-adapter" if gpu else "lora-adapter", "base_repository": pin["repository"],
         "base_revision": pin["revision"], "base_sha256": pin["files"]["model.safetensors"],
         "base_reported_parameters": pin["reported_parameters"], "dataset_sha256": sha256(args.dataset / "manifest.json"),
-        "dataset_version": "m10-candidates-v1", "prompt_version": PROMPT_VERSION,
+        "dataset_version": "m10-candidates-v1", "prompt_version": args.prompt_version,
+        "decision_token_weight": args.decision_weight,
         "seed": args.seed, "quantization": "NF4, double quantization, " + args.compute if gpu else "frozen float16 base",
         "adapter_layers": "all attention blocks" if gpu else "last attention block",
         "rank": args.rank, "alpha": args.rank * 2, "target_modules": targets,
@@ -210,11 +249,16 @@ def main() -> None:
     parser.add_argument("--context", type=int, default=1024)
     parser.add_argument("--learning-rate", type=float, default=0.0002)
     parser.add_argument("--validation-examples", type=int, default=12)
+    parser.add_argument("--prompt-version", choices=PROMPT_VERSIONS, default=PROMPT_VERSION)
+    parser.add_argument("--decision-weight", type=float, choices=(1.0, 4.0, 8.0, 12.0), default=1.0)
+    parser.add_argument("--checkpoint-step", type=int, default=0)
     parser.add_argument("--compute", choices=("float16", "float32"), default="float32")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     args = parser.parse_args()
-    if min(args.epochs, args.accumulation, args.rank, args.context, args.validation_examples) < 1 or args.max_steps < 0:
+    if min(args.epochs, args.accumulation, args.rank, args.context, args.validation_examples) < 1:
         parser.error("Epochs, batch settings, context, and validation count must be positive.")
+    if min(args.max_steps, args.checkpoint_step) < 0:
+        parser.error("Step limits cannot be negative.")
     print(json.dumps(train(args), indent=2))
 
 
