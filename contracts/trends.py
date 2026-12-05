@@ -14,6 +14,10 @@ RecordCursor = Annotated[str, Field(min_length=1, max_length=260)]
 Health = Literal["fresh", "stale", "unavailable", "unknown"]
 Classification = Literal["rising", "flat", "saturated", "insufficient_evidence"]
 GapKind = Literal["reported_pain", "candidate_feature_gap"]
+GAP_DESCRIPTIONS: dict[GapKind, str] = {
+    "reported_pain": "Multiple source statements report difficulty with ",
+    "candidate_feature_gap": "Multiple source statements describe missing or desired support for ",
+}
 Assignment = Literal["assigned", "overlap", "ambiguous", "outlier"]
 PublicationEvent = Literal["hn_submission", "repository_creation", "unavailable"]
 UpdateEvent = Literal["repository_push", "npm_version_update", "unavailable"]
@@ -236,6 +240,13 @@ class Gap(Contract):
     evidence: list[GapCitation]
     counterevidence: list[GapCitation]
     limitations: list[str]
+
+    @property
+    def topic(self) -> str | None:
+        prefix = GAP_DESCRIPTIONS[self.kind]
+        if self.description.startswith(prefix) and self.description.endswith("."):
+            return self.description.removeprefix(prefix)[:-1]
+        return None
 
 
 class GapResponse(AnalysisContext):

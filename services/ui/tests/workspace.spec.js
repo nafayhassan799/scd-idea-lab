@@ -115,6 +115,18 @@ test('Discover ranks evidence-backed ideas and opens the Validate verdict', asyn
   await expect(page.getByRole('region', { name: 'Verdict' }).getByText('BORDERLINE', { exact: true })).toBeVisible();
 });
 
+test('live Discover reports when no indexed niche matches', async ({ page }) => {
+  test.skip(process.env.SCD_LIVE_DISCOVER_TEST !== '1', 'Requires the live Trends and validation services');
+  await registerAndSaveProfile(page);
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
+  await page.getByLabel('Evidence source').selectOption('live');
+  await page.getByLabel('Niche', { exact: true }).fill('unmatched-integration-fixture-niche');
+  await page.getByRole('button', { name: 'Find ideas' }).click();
+  const results = page.getByRole('region', { name: 'Discover results' });
+  await expect(results.getByText('No indexed niche matched your search.')).toBeVisible({ timeout: 12_000 });
+  await expect(results.getByRole('button', { name: 'Open verdict' })).toHaveCount(0);
+});
+
 test('guided Validate pauses for clarification and approval before the recorded search', async ({ page }) => {
   await registerAndSaveProfile(page);
   await page.getByText('Guided search', { exact: true }).click();

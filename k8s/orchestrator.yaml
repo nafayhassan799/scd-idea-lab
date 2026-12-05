@@ -58,6 +58,12 @@ spec:
                   name: validation-api-credentials
                   key: token
                   optional: true
+            - name: TRENDS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: trends-api-credentials
+                  key: token
+                  optional: true
             - name: TOOLS_BUDGET_TOKEN
               valueFrom:
                 secretKeyRef:

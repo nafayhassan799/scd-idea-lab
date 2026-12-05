@@ -8,7 +8,7 @@ from datetime import date
 from typing import Literal
 
 from contracts.scouting import SOURCES
-from contracts.trends import Gap, GapCitation, GapKind, TrendsQuery
+from contracts.trends import GAP_DESCRIPTIONS, Gap, GapCitation, GapKind, TrendsQuery
 from services.trends.activity import utc_date
 from services.trends.clustering import Vector
 from services.trends.models import Card, Settings, Signals
@@ -165,10 +165,8 @@ def results(groups: list[Signals], query: TrendsQuery, as_of: date, settings: Se
         dated = [item.reported_at for item in support if item.reported_at is not None]
         fingerprint = f"{group.niche_id}:{group.kind}:{group.topic}:{group.supports[0].evidence.evidence_id}"
         limitations = ["Source independence is inferred from M6 and distinct canonical products."]
-        if group.kind == "reported_pain":
-            description = f"Multiple source statements report difficulty with {group.topic}."
-        else:
-            description = f"Multiple source statements describe missing or desired support for {group.topic}."
+        description = f"{GAP_DESCRIPTIONS[group.kind]}{group.topic}."
+        if group.kind == "candidate_feature_gap":
             limitations.append("Use as an ideation candidate. Source descriptions alone cannot establish market-wide absence.")
         if counter:
             limitations.append("Other indexed products claim related capabilities.")

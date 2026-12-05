@@ -1,8 +1,11 @@
 """Coordinate bounded public search and real evidence scoring for a saved run."""
 
+from __future__ import annotations
+
 import asyncio
 from dataclasses import dataclass
 from os import environ
+from typing import TYPE_CHECKING
 
 import httpx2
 
@@ -16,8 +19,10 @@ from contracts.validation_scoring import (
     ValidationResponse,
 )
 from contracts.verdict import Abstention, Dimension, VerdictRequest
-from services.orchestrator.repository import Claim, PostgresRuns
 from services.source_api import valid_token
+
+if TYPE_CHECKING:
+    from services.orchestrator.repository import Claim, PostgresRuns
 
 LIVE_BUDGET = GuidedBudget(
     version="live-npm-v1",
@@ -41,7 +46,7 @@ class LiveServices:
         return max(60, self.score_seconds + 45)
 
     @classmethod
-    def configured(cls) -> "LiveServices | None":
+    def configured(cls) -> LiveServices | None:
         scorer = environ.get("VALIDATION_SCORER_URL")
         if not scorer:
             return None

@@ -85,6 +85,15 @@ The gateway accepts `POST /ideas/{idea_id}/challenge` with `base_version` and `d
 
 With a saved profile, open **Discover** and leave the niche blank for a general search or enter **Education** or **Developer tools**. The Ideator matches the recorded catalog by niche and hours and uses skills and interests to order the proposals. One recorded debate round surfaces gap evidence and removes the calendar proposal after the Critic verifies a same-audience duplicate. Remaining ideas go through Validate and appear with ranked verdicts and evidence links. Use **Open verdict** to see all six dimensions. The validation runs also appear in Idea history.
 
+Choose **Live indexed evidence** to search the current M7 analysis. Enter a niche label, representative term, or niche ID, or leave it blank to review up to six profile-ranked niches. Each prototype starts from a supported gap with at least two distinct cards and origins. The Skeptic presents related products when M7 supplies counterevidence. The Critic removes a proposal only when an indexed excerpt explicitly matches its feature and audience. Up to four reviewed proposals can enter live Validate with the cited gap and pinned M6 revision. Discover reports insufficient gap evidence when the selected niches supply no qualifying proposals.
+
+Live Discover requires the [M7](k8s/trends/README.md) and [M9](k8s/validation/README.md) overlays on Kubernetes and an up-to-date M7 analysis. For Compose, add the student app and live wiring files to the existing scouting, knowledge, trends, and validation stack. Supply the normal app `POSTGRES_PASSWORD` and the documented service credentials in the ignored environment file. Import the corpus and refresh M7 before running live Discover.
+
+```powershell
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.yml','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml','-f','docker-compose.validation.yml','-f','docker-compose.live.yml')
+docker compose @scdCompose up -d --build --wait
+```
+
 The gateway accepts `POST /discover` with an optional `niche` and returns a run ID. `GET /discover/{run_id}` returns the saved debate and current states of its Validate runs. The UI refreshes until they finish. A niche with no recorded match or a profile with too few hours returns an explanation and an empty list. The current search uses a synthetic catalog and recorded scoring. Live niche analysis, retrieval, and proposal generation remain separate integrations.
 
 ## AgenticOps
@@ -313,4 +322,4 @@ The [Jenkins setup and verification notes](docs/phase7-progress.md) cover the re
 
 - The [Kubernetes walkthrough](k8s/README.md) deploys the recorded workspace, live scouting and the internal knowledge base. See the [M7 overlay](k8s/trends/README.md) for deploying and refreshing niche analytics.
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
-- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes the full corpus import, live Discover and claim review, tuned model serving and comparison, protected GitHub checks, and the remaining evaluation and submission evidence.
+- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes the full corpus import, live verdict claim review, tuned model serving and comparison, protected GitHub checks, and the remaining evaluation and submission evidence.

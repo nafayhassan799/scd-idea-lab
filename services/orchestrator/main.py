@@ -18,6 +18,7 @@ from psycopg_pool import PoolTimeout
 from contracts.challenge import ChallengeDraft, ChallengeHistory, CompletedChallenge
 from contracts.discovery import DiscoverInput, DiscoverResults, DiscoverStarted
 from contracts.guidance import BudgetDecision, ClarificationAnswer
+from contracts.scouting import Scope
 from contracts.validation import (
     IDEA_ID_PATTERN,
     ApplyIdeaWhatIf,
@@ -38,12 +39,14 @@ from services.orchestrator.discovery import discover as plan_discovery
 from services.orchestrator.guidance import recorded_budget
 from services.orchestrator.live import LIVE_BUDGET, LiveServices
 from services.orchestrator.live import requests as live_requests
+from services.orchestrator.live_discovery import discover as plan_live_discovery
 from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns
 from services.orchestrator.revisions import (
     RecordedRevision,
     apply_recorded_change,
     available_changes,
 )
+from services.source_api import valid_token
 
 FIXTURES = Path(__file__).resolve().parents[2] / "contracts" / "fixtures"
 FIXTURE_NAMES = ("portfolio", "thin-evidence", "test-triage")
@@ -174,6 +177,7 @@ def create_app(
             )
         database = database_url or environ.get("DATABASE_URL")
         live_services = LiveServices.configured()
+        trends_token = environ.get("TRENDS_API_TOKEN", "")
         if not database and not environ.get("PGHOST"):
             raise RuntimeError(
                 "DATABASE_URL or PGHOST is required for the orchestrator."
@@ -197,12 +201,18 @@ def create_app(
                     base_url=ideation_url, timeout=5, trust_env=False
                 ) as ideation,
                 httpx2.AsyncClient(timeout=14, trust_env=False) as live_client,
+                httpx2.AsyncClient(
+                    base_url=environ.get("DISCOVER_TRENDS_URL", "http://trends:8000"),
+                    headers={"Authorization": f"Bearer {trends_token}"} if valid_token(trends_token) else {},
+                    timeout=5, trust_env=False,
+                ) as trends,
             ):
                 application.state.verdict_client = client
                 application.state.critic_client = critic
                 application.state.ideation_client = ideation
                 application.state.repository = repository
                 application.state.live_services = live_services
+                application.state.discover_trends = trends if live_services and valid_token(trends_token) else None
                 worker = (
                     asyncio.create_task(process_queue(repository, client, live_services, live_client))
                     if enabled or live_services
@@ -318,27 +328,30 @@ def create_app(
 
     @application.post("/discover", status_code=202)
     async def discover(body: DiscoverInput, owner: OwnerId) -> DiscoverStarted:
-        if not fixtures:
-            raise HTTPException(
-                status_code=503, detail="Recorded discovery is disabled."
-            )
         if body.profile.user_id != str(owner):
             raise HTTPException(
                 status_code=422, detail="Profile does not belong to the run owner."
             )
+        trends = application.state.discover_trends
+        if body.mode == "recorded" and not fixtures:
+            raise HTTPException(status_code=503, detail="Recorded discovery is disabled.")
+        if body.mode == "live" and trends is None:
+            raise HTTPException(status_code=503, detail="Live Discover requires Trends and live validation.")
+        run_id = uuid4()
         try:
             async with asyncio.timeout(8):
-                record, candidates = await plan_discovery(
-                    body,
-                    application.state.ideation_client,
-                    application.state.critic_client,
-                    fixtures,
-                )
+                if body.mode == "live":
+                    record, candidates = await plan_live_discovery(
+                        body, Scope(kind="run", id=run_id.hex), trends, application.state.critic_client,
+                    )
+                else:
+                    record, candidates = await plan_discovery(
+                        body, application.state.ideation_client, application.state.critic_client, fixtures,
+                    )
         except (httpx2.HTTPError, TimeoutError, ValueError, KeyError) as error:
             raise HTTPException(
                 status_code=503, detail="Discover is unavailable. Try again."
             ) from error
-        run_id = uuid4()
         await store().save_discovery(run_id, body, record, candidates)
         return DiscoverStarted(run_id=run_id.hex)
 

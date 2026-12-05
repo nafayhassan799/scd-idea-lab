@@ -12,6 +12,9 @@ spec:
         - podSelector:
             matchLabels:
               app: trends-refresh
+        - podSelector:
+            matchLabels:
+              app: orchestrator
       ports:
         - protocol: TCP
           port: 8000
@@ -20,6 +23,24 @@ spec:
         - podSelector:
             matchLabels:
               app: kb
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-to-trends
+spec:
+  podSelector:
+    matchLabels:
+      app: orchestrator
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: trends
       ports:
         - protocol: TCP
           port: 8000

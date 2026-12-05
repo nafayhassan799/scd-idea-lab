@@ -11,6 +11,7 @@ from contracts.discovery import (
     Proposal,
     ProposalPlan,
 )
+from contracts.validation_scoring import ValidationRequest
 from contracts.verdict import Abstention, Dimension, VerdictRequest
 
 
@@ -18,6 +19,7 @@ from contracts.verdict import Abstention, Dimension, VerdictRequest
 class ValidationCandidate:
     proposal: Proposal
     request: VerdictRequest
+    scoring: ValidationRequest | None = None
 
 
 def prepare_candidate(

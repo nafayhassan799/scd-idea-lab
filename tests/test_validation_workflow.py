@@ -12,9 +12,12 @@ from psycopg import AsyncConnection, sql
 from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
+from contracts.discovery import DiscoverInput, DiscoveryRecord, Proposal
 from contracts.validation import RunStatus, ValidateInput
+from contracts.validation_scoring import EvidenceRequest
 from contracts.verdict import VerdictRequest
 from services.agentops.main import create_app as agentops_app
+from services.orchestrator.discovery import ValidationCandidate
 from services.orchestrator.live import LIVE_BUDGET, LiveServices, requests
 from services.orchestrator.main import create_app
 from services.orchestrator.repository import MIGRATIONS, PostgresRuns
@@ -152,6 +155,39 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
                 )).fetchone()
             self.assertGreater(row["remaining"], 175)
             self.assertLessEqual(row["remaining"], 185)
+
+    async def test_live_discover_persists_the_scoring_request_and_owner(self):
+        repository = PostgresRuns(self.database_url)
+        draft = ValidateInput.model_validate({
+            **self.body, "fixture": "live",
+            "live": {"audience": "Budgeting users", "feature": "offline operation"},
+        })
+        request, scoring = requests(draft, self.request.run_id)
+        index_revision = "11111111-2222-3333-4444-555555555555:7"
+        citation = self.request.evidence[0]
+        scoring = scoring.model_copy(update={"evidence": EvidenceRequest(
+            index_revision=index_revision, niche_id="niche_budget_v1", citations=[citation],
+        )})
+        proposal = Proposal(
+            key="test-gap", title=draft.title, idea=draft.idea, niche="Budgeting", fit="Fits the saved profile.",
+            gap="A reported gap in offline operation.", evidence=[citation], fixture="live",
+        )
+        record = DiscoveryRecord(summary="Queued.", debate=[], mode="live", index_revision=index_revision)
+        discover_id = uuid4()
+        async with repository.pool:
+            await repository.migrate()
+            await repository.save_discovery(
+                discover_id, DiscoverInput(profile=draft.profile, mode="live"), record,
+                [ValidationCandidate(proposal, request, scoring)],
+            )
+            saved = await repository.discovery(discover_id, self.owner)
+            self.assertEqual(saved.mode, "live")
+            self.assertEqual(saved.index_revision, index_revision)
+            self.assertEqual(saved.ideas[0].status, RunStatus.QUEUED)
+            self.assertIsNone(await repository.discovery(discover_id, uuid4()))
+            claim = await repository.claim()
+            self.assertEqual(claim.live.scoring_request, scoring)
+            self.assertIsNone(claim.live.public_search)
 
     async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
         repository = PostgresRuns(self.database_url)

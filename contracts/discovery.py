@@ -1,10 +1,11 @@
-"""Messages for recorded idea discovery and its resulting Validate runs."""
+"""Messages for idea discovery and its resulting Validate runs."""
 
 from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import Field
 
+from contracts.trends import GapCitation, Revision
 from contracts.validation import IdeaId, RecordedFixture, RunStatus
 from contracts.verdict import (
     Contract,
@@ -16,9 +17,12 @@ from contracts.verdict import (
     StudentProfile,
 )
 
+DiscoverMode = Literal["recorded", "live"]
+
 
 class DiscoverDraft(Contract):
     niche: Annotated[str, Field(max_length=100)] = ""
+    mode: DiscoverMode = "recorded"
 
 
 class DiscoverInput(DiscoverDraft):
@@ -37,6 +41,17 @@ class ObjectionReview(Contract):
     reason: NonEmpty
 
 
+class LiveObjection(Contract):
+    audience: Annotated[str, Field(min_length=2, max_length=96)]
+    feature: Annotated[str, Field(min_length=2, max_length=96)]
+    candidates: Annotated[list[GapCitation], Field(min_length=1, max_length=4)]
+
+
+class LiveObjectionReview(Contract):
+    supporting_evidence_ids: list[NonEmpty]
+    reason: NonEmpty
+
+
 class Proposal(Contract):
     key: NonEmpty
     title: NonEmpty
@@ -45,7 +60,7 @@ class Proposal(Contract):
     fit: NonEmpty
     gap: NonEmpty
     evidence: Annotated[list[EvidenceItem], Field(min_length=1)]
-    fixture: RecordedFixture
+    fixture: RecordedFixture | Literal["live"]
     objection: DuplicateObjection | None = None
 
 
@@ -70,6 +85,9 @@ class DebateStep(Contract):
 class DiscoveryRecord(Contract):
     summary: NonEmpty
     debate: list[DebateStep]
+    mode: DiscoverMode = "recorded"
+    analysis_id: str | None = None
+    index_revision: Revision | None = None
 
 
 class DiscoverStarted(Contract):

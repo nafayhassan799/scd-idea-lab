@@ -1,7 +1,13 @@
 from fastapi import FastAPI
 
 from contracts.challenge import CheckClaim, ClaimReview
-from contracts.discovery import DuplicateObjection, ObjectionReview
+from contracts.discovery import (
+    DuplicateObjection,
+    LiveObjection,
+    LiveObjectionReview,
+    ObjectionReview,
+)
+from services.critic.objections import check_live_objection
 from services.critic.review import load_rules, review_claim
 
 rules = load_rules()
@@ -38,3 +44,8 @@ def check_objection(body: DuplicateObjection) -> ObjectionReview:
             else "The recorded citation does not substantiate the same audience and core features."
         ),
     )
+
+
+@app.post("/check/live-objection")
+def live_objection(body: LiveObjection) -> LiveObjectionReview:
+    return check_live_objection(body)

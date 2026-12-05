@@ -34,6 +34,7 @@ from contracts.validation_scoring import ValidationRequest, ValidationResponse
 from contracts.verdict import Decision, Dimension, VerdictRequest, VerdictResponse
 from services.orchestrator.discovery import ValidationCandidate
 from services.orchestrator.guidance import recorded_search
+from services.orchestrator.live import LIVE_BUDGET
 
 MIGRATIONS = Path(__file__).with_name("migrations")
 SUMMARY = "id AS run_id, idea_id, idea_version AS version, title, status, profile_version, created_at, updated_at"
@@ -146,23 +147,29 @@ class PostgresRuns:
         self, title: str, idea: str, request: VerdictRequest, scoring: ValidationRequest,
         public_search: str | None, budget: GuidedBudget,
     ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
+        async with self.pool.connection() as connection:
+            return await self.insert_live_run(connection, title, idea, request, scoring, public_search, budget)
+
+    async def insert_live_run(
+        self, connection: AsyncConnection[DictRow], title: str, idea: str, request: VerdictRequest,
+        scoring: ValidationRequest, public_search: str | None, budget: GuidedBudget,
+    ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
         status: Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL] = (
             RunStatus.WAITING_APPROVAL if public_search else RunStatus.QUEUED
         )
         run_id = UUID(request.run_id)
-        async with self.pool.connection() as connection:
-            await self.insert_run(
-                connection, title, idea, request, "live", status=status,
-                message="Approve the optional public npm search." if public_search else "Live validation queued.",
-            )
-            await connection.execute(
-                "INSERT INTO live_validation (run_id, scoring_request, public_search) VALUES (%s, %s, %s)",
-                (run_id, Jsonb(scoring.model_dump(mode="json")), public_search),
-            )
-            await connection.execute(
-                "INSERT INTO validation_guidance (run_id, budget, mode) VALUES (%s, %s, 'live')",
-                (run_id, Jsonb(budget.model_dump(mode="json"))),
-            )
+        await self.insert_run(
+            connection, title, idea, request, "live", status=status,
+            message="Approve the optional public npm search." if public_search else "Live validation queued.",
+        )
+        await connection.execute(
+            "INSERT INTO live_validation (run_id, scoring_request, public_search) VALUES (%s, %s, %s)",
+            (run_id, Jsonb(scoring.model_dump(mode="json")), public_search),
+        )
+        await connection.execute(
+            "INSERT INTO validation_guidance (run_id, budget, mode) VALUES (%s, %s, 'live')",
+            (run_id, Jsonb(budget.model_dump(mode="json"))),
+        )
         return status
 
     @staticmethod
@@ -332,14 +339,16 @@ class PostgresRuns:
             )
             for position, candidate in enumerate(candidates):
                 proposal = candidate.proposal
-                await self.insert_run(
-                    connection,
-                    proposal.title,
-                    proposal.idea,
-                    candidate.request,
-                    proposal.fixture,
-                    message="Recorded proposal passed debate and is queued for Validate.",
-                )
+                if candidate.scoring is not None:
+                    await self.insert_live_run(
+                        connection, proposal.title, proposal.idea, candidate.request, candidate.scoring,
+                        None, LIVE_BUDGET,
+                    )
+                else:
+                    await self.insert_run(
+                        connection, proposal.title, proposal.idea, candidate.request, proposal.fixture,
+                        message="Recorded proposal passed debate and is queued for Validate.",
+                    )
                 await connection.execute(
                     "INSERT INTO discovery_ideas (discovery_id, validation_id, candidate, position) "
                     "VALUES (%s, %s, %s, %s)",

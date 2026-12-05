@@ -276,7 +276,7 @@ def create_app(
             "/discover",
             DiscoverStarted,
             await limit_work(profile.user_id),
-            DiscoverInput(niche=body.niche, profile=profile),
+            DiscoverInput(niche=body.niche, mode=body.mode, profile=profile),
         )
 
     @application.get("/discover/{run_id}")
