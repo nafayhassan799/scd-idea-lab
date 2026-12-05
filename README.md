@@ -101,6 +101,59 @@ Invoke-RestMethod -Method Post -Uri "$scdBase/runs/$($scdRun.run_id)/replay" -He
 
 The current dashboard covers the signed-in student's recorded Validate runs, including verdicts produced by Discover. Older events without timestamps or measured latency keep those fields blank.
 
+## Live scouting and controlled fetches
+
+M4 collects a bounded sample from Hacker News, GitHub and npm. M5 performs all upstream calls and enforces provider limits, cache policy and run or job budgets. This standalone pipeline produces normalized public records. The Discover and Validate screens continue to use recorded evidence.
+
+Use three distinct service credentials with at least 32 characters each. This PowerShell example generates temporary local credentials in the current shell.
+
+```powershell
+$env:TOOLS_FETCH_TOKEN = [guid]::NewGuid().ToString('N')
+$env:TOOLS_BUDGET_TOKEN = [guid]::NewGuid().ToString('N')
+$env:SCOUTS_API_TOKEN = [guid]::NewGuid().ToString('N')
+$env:SCD_SCOUT_IMAGE_TAG = git rev-parse --short HEAD
+docker compose -p scd-scouting -f docker-compose.scouting.yml up --build --wait
+& .venv/Scripts/python.exe -m tests.smoke_scouting --scouts-container scd-scouting-scouts-1
+```
+
+The host accesses M5 at `127.0.0.1:8008`. Inside Compose, M4 is on the internal network and reaches M5 at `http://tools:8000`. M4 does not publish a host port in Compose. The smoke command reaches M4 from inside its container and reports live provider counts and provenance. View source events with `docker compose -p scd-scouting -f docker-compose.scouting.yml logs tools scouts`.
+
+Without Docker, install the development requirements from the project root. Set the same credential variables in the processes that need them and start these in separate terminals.
+
+```powershell
+& .venv/Scripts/python.exe -m uvicorn services.tools.main:app --host 127.0.0.1 --port 8008
+& .venv/Scripts/python.exe -m uvicorn services.scouts.main:app --host 127.0.0.1 --port 8009
+```
+
+The tools process needs both `TOOLS_FETCH_TOKEN` and `TOOLS_BUDGET_TOKEN`. Scouts need `TOOLS_FETCH_TOKEN` and `SCOUTS_API_TOKEN`. Optional `TOOLS_GITHUB_TOKEN` authenticates public GitHub search. `TOOLS_STATE_DB` defaults to `.scd-tools/state.sqlite3` outside Docker. `SCOUTS_TOOLS_URL` defaults to `http://127.0.0.1:8008` outside Docker. The configuration names are listed in [.env.example](.env.example).
+
+Enroll the run or job before fetching. From a local PowerShell shell with the credentials set:
+
+```powershell
+$scdTools = 'http://127.0.0.1:8008'
+$scdScope = @{kind='job'; id="demo-$([guid]::NewGuid().ToString('N'))"}
+$scdBudget = @{scope=$scdScope; pages=8; steps=16} | ConvertTo-Json
+$scdAdmin = @{Authorization="Bearer $env:TOOLS_BUDGET_TOKEN"}
+Invoke-RestMethod -Method Put -Uri "$scdTools/budgets" -Headers $scdAdmin -ContentType application/json -Body $scdBudget
+
+$scdRequest = @{scope=$scdScope; query='task scheduling'; limit_per_source=2} | ConvertTo-Json
+$scdScoutAuth = @{Authorization="Bearer $env:SCOUTS_API_TOKEN"}
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8009/scout' -Headers $scdScoutAuth -ContentType application/json -Body $scdRequest
+
+$scdFetch = @{scope=$scdScope; operation='github_search'; query='task scheduling'; limit=2} | ConvertTo-Json
+$scdFetchAuth = @{Authorization="Bearer $env:TOOLS_FETCH_TOKEN"}
+Invoke-RestMethod -Method Post -Uri "$scdTools/fetch" -Headers $scdFetchAuth -ContentType application/json -Body $scdFetch
+```
+
+Use the on-demand example with the host-native M4 process. With Compose, use the smoke command or run the job from the scout container after enrollment.
+
+```powershell
+& .venv/Scripts/python.exe -m services.scouts.cli --job-id $scdScope.id --limit 2 --query 'task scheduling'
+docker compose -p scd-scouting -f docker-compose.scouting.yml exec -T scouts python -m services.scouts.cli --job-id $scdScope.id --source hackernews --limit 2
+```
+
+The CLI emits JSON on stdout. Use a unique admitted job ID for each scheduled collection. It exits with code 2 when every selected source is unavailable. Scheduled Kubernetes workloads and the M3 approval and M13 trace integrations are pending. The [scouting contract](docs/scouting-contract.md) gives error codes, operation schemas, source policies and deployment boundaries. The [handoff](context.md) records the verified implementation and remaining work.
+
 ## Run services without Docker
 
 With a local Postgres instance, install the development requirements below, then open a separate PowerShell terminal for each API process from the project root. The profiles service applies migrations at startup.
@@ -166,4 +219,4 @@ The service reads [the initial rules](config/verdict-rules.json) at startup. Set
 ## Handoff and remaining integration
 
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
-- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes live Discover and claim review, live scoring and actual tool-budget enforcement, gateway rate limits, protected GitHub checks, and cluster deployment.
+- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes live Discover and claim review, live scoring, the orchestrator's consumption of M5 budgets, and cluster deployment.
