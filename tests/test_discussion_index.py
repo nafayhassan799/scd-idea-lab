@@ -9,7 +9,6 @@ from contracts.knowledge import SearchRequest
 from contracts.scouting import Scope
 from jobs.ingestion.discussion_index import index_discussions
 from jobs.ingestion.index import ingest
-from jobs.ingestion.normalize import normalize
 from services.kb.database import connect
 from services.kb.search import SearchIndex
 from services.tools.discussions import github_issue, hn_comment
@@ -38,9 +37,8 @@ class DiscussionIndexTests(TestCase):
         product = sample("github", native, title="fixtures/product-" + suffix, text=quote)
         embedder = FixtureEmbedder()
         ingest(DSN, embedder, [product], "discussion-fixture-" + suffix)
-        normalized = normalize(product)
-        assert normalized is not None
-        card_id = normalized.card.id
+        with connect(DSN) as db:
+            card_id = db.execute("SELECT card_id FROM source_record WHERE id=%s", (product.record_id,)).fetchone()["card_id"]
         repo = "fixtures/project-" + suffix
         issue = github_issue({"number": 17, "html_url": f"https://github.com/{repo}/issues/17",
                               "title": "Calendar issue", "body": quote,
