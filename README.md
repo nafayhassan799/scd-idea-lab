@@ -154,6 +154,35 @@ docker compose -p scd-scouting -f docker-compose.scouting.yml exec -T scouts pyt
 
 The CLI emits JSON on stdout. Use a unique admitted job ID for each scheduled collection. It exits with code 2 when every selected source is unavailable. Scheduled Kubernetes workloads and the M3 approval and M13 trace integrations are pending. The [scouting contract](docs/scouting-contract.md) gives error codes, operation schemas, source policies and deployment boundaries. The [handoff](context.md) records the verified implementation and remaining work.
 
+## Knowledge base and ingestion
+
+M6i replays source snapshots into a dedicated PostgreSQL database with pgvector. M6 serves keyword and vector retrieval, hybrid reranking, citation lookup, and source coverage. Redis caches search results by index revision. Discover and Validate continue to use the recorded application workflow.
+
+Set `KB_API_TOKEN` to a separate 32+ character service credential and `KB_POSTGRES_PASSWORD` to a URL-safe local database password. Keep the Phase 1 credentials from the [scouting setup](#live-scouting-and-controlled-fetches). Store local credentials outside the snapshot mount. The example below uses environment variables in the current shell and a project dedicated to the knowledge stack.
+
+Use the original database credential when reusing an existing Phase 2 volume. The local verified stack stored its values in the ignored `.scd-tools/phase2.env` and passed that file to Compose with `--env-file`.
+
+```powershell
+$env:KB_API_TOKEN = [guid]::NewGuid().ToString('N')
+$env:KB_POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:SCD_KB_IMAGE_TAG = git rev-parse --short HEAD
+$scdCompose = @('-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml')
+New-Item -ItemType Directory -Force .idea-lab-data | Out-Null
+docker compose @scdCompose --profile jobs build
+docker compose @scdCompose up --wait
+```
+
+To collect a bounded public source snapshot, the operator admits the plan using the M5 budget credential from the host. The job uses the M4 service and receives its own Scout credential. Choose a batch ID once for each deliberately approved collection plan. Rerun the same collection command and snapshot after an interruption.
+
+```powershell
+& .venv/Scripts/python.exe -m jobs.ingestion.collect admit --batch p2-corpus-v1
+docker compose @scdCompose run --rm --entrypoint python ingestion -m jobs.ingestion.collect collect --batch p2-corpus-v1 --snapshot /snapshots/p2-corpus-v1.jsonl
+docker compose @scdCompose run --rm ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+Get-Content tests/smoke_knowledge.py -Raw | docker compose @scdCompose exec -T kb python -
+```
+
+The model is checksum-verified at build time and used offline at runtime. `KB_SNAPSHOT_DIR` overrides the ignored host snapshot directory. `KB_CACHE_TTL` defaults to 300 seconds. In Compose, `KB_DATABASE_URL` and `KB_REDIS_URL` point at `kb-db` and `kb-cache` on the internal network. M6, Postgres, and Redis have no published host ports. See the [API contract](docs/knowledge-api.md), [collection and evaluation](docs/knowledge-dataset.md), and [verification handoff](context.md).
+
 ## Run services without Docker
 
 With a local Postgres instance, install the development requirements below, then open a separate PowerShell terminal for each API process from the project root. The profiles service applies migrations at startup.

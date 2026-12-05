@@ -12,6 +12,8 @@ ScopeId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")]
 StepId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")]
 Query = Annotated[str, Field(min_length=2, max_length=80, pattern=r"^[\p{L}\p{N}][\p{L}\p{N} _-]+$")]
 Limit = Annotated[int, Field(strict=True, ge=1, le=20)]
+FeedOffset = Annotated[int, Field(strict=True, ge=0, le=199)]
+RepoPage = Annotated[int, Field(strict=True, ge=1, le=5)]
 NativeItemId = Annotated[int, Field(strict=True, gt=0, le=2**53 - 1)]
 Tier = Literal["standard", "deep"]
 ErrorCode = Literal[
@@ -44,6 +46,7 @@ class Fetch(Correlated):
 class HackerNewsFeed(Fetch):
     operation: Literal["hn_show"]
     limit: Limit = 3
+    offset: FeedOffset = 0
 
 
 class HackerNewsItem(Fetch):
@@ -58,6 +61,7 @@ class SearchFetch(Fetch):
 
 class GitHubSearch(SearchFetch):
     operation: Literal["github_search"]
+    page: RepoPage = 1
 
 
 class NpmSearch(SearchFetch):
@@ -134,6 +138,8 @@ class ScoutRequest(Correlated):
     )
     query: Query = "developer tools"
     limit_per_source: Limit = 3
+    hn_offset: FeedOffset = 0
+    github_page: RepoPage = 1
     npm_offset: Annotated[int, Field(strict=True, ge=0, le=200)] = 0
 
     @model_validator(mode="after")

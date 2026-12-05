@@ -192,7 +192,7 @@ def route(request: FetchRequest) -> tuple[Source, str]:
         case "hn_item":
             return "hackernews", f"/v0/item/{request.item_id}.json"
         case "github_search":
-            params = urlencode({"q": f"{request.query} is:public", "per_page": request.limit})
+            params = urlencode({"q": f"{request.query} is:public", "per_page": request.limit, "page": request.page})
             return "github", f"/search/repositories?{params}"
         case "npm_search":
             params = urlencode({"text": request.query, "size": request.limit, "from": request.offset})
@@ -204,9 +204,11 @@ def normalize(request: FetchRequest, body: object, now: datetime) -> SourceBatch
     if request.operation == "hn_show":
         if not isinstance(body, list) or any(type(i) is not int or not 0 < i < 2**53 for i in body):
             raise SourceFailure("invalid_upstream")
+        ids = list(dict.fromkeys(body))
+        end = request.offset + request.limit
         return SourceBatch(
             source=source, fetched_at=now,
-            item_ids=list(dict.fromkeys(body))[: request.limit], has_more=len(body) > request.limit,
+            item_ids=ids[request.offset:end], has_more=len(ids) > end,
         )
     if request.operation == "hn_item":
         item = hn_item(body, request.item_id, now)
@@ -225,7 +227,7 @@ def normalize(request: FetchRequest, body: object, now: datetime) -> SourceBatch
         if item is not None:
             records[item.record_id] = item
     total = body.get("total_count" if key == "items" else "total")
-    offset = request.offset if request.operation == "npm_search" else 0
+    offset = request.offset if request.operation == "npm_search" else (request.page - 1) * request.limit
     return SourceBatch(
         source=source, fetched_at=now, records=list(records.values()),
         dropped_count=len(upstream) - len(records),

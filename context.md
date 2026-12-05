@@ -1,6 +1,6 @@
 # Idea Lab implementation handoff
 
-Read this first at the start of each phase. Phase 1 covers M4 and M5. Wait for Irtaza's instruction before Phase 2.
+Read this first at the start of each phase. The current update is under [Phase 2 handoff](#phase-2-handoff). Sections A–K preserve the Phase 1 handoff as historical context.
 
 ## A. Project overview
 
@@ -142,3 +142,52 @@ Implemented separate M4 and M5 services, versioned contracts and auth, SQLite-ba
 The change set covers `contracts/scouting.py`, `services/source_api.py`, `services/tools/{Dockerfile,requirements.txt,fetcher.py,main.py,sources.py,state.py,transport.py}`, `services/scouts/{Dockerfile,requirements.txt,cli.py,client.py,collect.py,main.py}`, `tests/{test_source_services.py,smoke_scouting.py}`, `docker-compose.scouting.yml`, `requirements-dev.txt`, `.dockerignore`, `.env.example`, `.gitignore`, `README.md`, `docs/{ai-usage.md,scouting-contract.md,decisions/0002-controlled-source-operations.md}`, and this handoff.
 
 Phase 2, only after instruction: agree on stable card, chunk and independence IDs with Nafay, add idempotent ingestion and reproducible source snapshots, choose an embedding and vector-store approach, and expose a minimal searchable live slice using these records. Then scale to 1,500+ deduplicated cards across three sources, measure the 20-query retrieval baseline and coordinate the quality gate and M3/M13 integration. Keep the original workflow fixtures for reproducible regressions.
+
+## Phase 2 handoff
+
+Phase 2 implements M6i ingestion and M6 search. [PR #7](https://github.com/nafayhassan799/scd-idea-lab/pull/7) closes [issue #6](https://github.com/nafayhassan799/scd-idea-lab/issues/6) when merged. [PR #5](https://github.com/nafayhassan799/scd-idea-lab/pull/5) was open at `1c9cc1f6f99c38a02044c1a6b82a150e03386328` when Phase 2 opened. The feature branch `feat/irtaza-ingestion-rag` tracks its origin branch, and PR #7 targets `feat/irtaza-scouts-tool-layer`. When Phase 1 lands in main, update the stack as needed and retarget PR #7 to main. Preserve Phase 1's review history and Nafay's `codex/kubernetes-baseline`. The [PR checks](https://github.com/nafayhassan799/scd-idea-lab/pull/7/checks) show the current verification status.
+
+- Source and collection commit `6850020d48df3c079455d6db920994ccce3c053a`. Data runtime commit `dee5eab722aa772194a7a3cca8098ad9069af1d9`. Use `git status --short --branch` and `git rev-parse HEAD` for the current branch state.
+- M4/M5 add optional bounded `hn_offset` and `github_page`, plus the existing npm offset. M5 requires an admitted approval outside the first page, preserves its request safety and durable budget controls, and applies the preset provider pacing. M6i's operator command admits fixed scopes. Its job sends only M4 source requests. M6i then replays the local snapshot into isolated PostgreSQL/pgvector using atomic transactions.
+- M6 exposes authenticated search, evidence, card and coverage routes with separate keyword/vector retrieval, RRF and deterministic reranking. The nested evidence record is directly compatible with M11. Its Redis cache uses a revision, model, algorithm and normalized request key. Real searches and collection are available in the isolated Phase 2 Compose project. The user-facing Discover/Validate workflows remain recorded.
+- The live snapshot received 5,160 records across 82 approved scopes. The first ingest produced **2,180 deduplicated cards, 2,491 accepted source records, and 2,537 indexed chunks with embeddings**. GitHub contributed 511 records on 510 cards, HN 114 on 113, and npm 1,866 on 1,571. Per-source counts count shared cards once per source. Replay preserved all counts and the index revision. See [dataset and evaluation](docs/knowledge-dataset.md) for rejected counts, snapshot hash and test metrics.
+- The local snapshot is `.idea-lab-data/p2-corpus-v1.jsonl`. Retain the snapshot and dedicated `scd-phase2_kb-postgres` volume for subsequent phases. Snapshot text, downloaded weights and credentials are excluded from Git and Docker build context. The ignored local credentials are in `.scd-tools/phase2.env`. The ingestion mount exposes only `.idea-lab-data`.
+- Data dependencies are PostgreSQL 17 with pgvector 0.8.2, Redis 7.4.7 Alpine, quantized `all-MiniLM-L6-v2` at `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`, ONNX Runtime 1.23.2, NumPy 2.4.4, and tokenizers 0.22.2. Linux Python images use 3.12.10 and run as UID 10001. The model downloads by revision and passes artifact verification during preparation. M6 and M6i use only the baked offline model at runtime.
+- The Compose topology has the existing `scout-internal` network and a separate internal `kb-data` network for private Postgres and Redis. Only M5 joins `scout-egress`. `kb:8000`, `kb-db:5432` and `kb-cache:6379` are internal. Isolated Postgres owns the `knowledge` schema and its vectors. M6i receives a bind-mounted snapshot directory and no budget issuer credential.
+- Nafay's baseline defines the restricted `idea-validator` namespace, default-deny ingress and egress, explicit DNS egress, and app-label policies. Phase 2 uses an additive Compose file. Future Kubernetes manifests need coordinated service labels, a pgvector workload, a source job, and deny-by-default rules. The Compose egress probe failed from M6 as expected. This is local Compose evidence. Kubernetes deployment, policy enforcement for the new workloads, and image scanning remain pending.
+
+### Phase 2 verification and evaluation
+
+```powershell
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml')
+& .venv/Scripts/python.exe -m jobs.ingestion.collect admit --batch p2-corpus-v1
+docker compose @scdCompose --profile jobs build kb ingestion
+docker compose @scdCompose run --rm --no-deps ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+Get-Content tests/smoke_knowledge.py -Raw | docker compose @scdCompose exec -T kb python -
+& .venv/Scripts/python.exe -m ruff check .
+& .venv/Scripts/python.exe -m mypy contracts services jobs
+& .venv/Scripts/python.exe -m pip check
+& .venv/Scripts/python.exe -m unittest discover -s tests -v
+```
+
+Initial collection ran the same `jobs.ingestion.collect collect --batch p2-corpus-v1` command in the scout image joined exclusively to `scd-phase2_scout-internal` with the local snapshot mounted. Its 82 scopes issued 383 upstream attempts and 382 fetch steps. First ingestion run `7f0c24a75b2140609418f9fd7e07aca8` took 79.8 seconds. Replay `287410d716bd4f9892905872a2d86857` took 2.2 seconds with zero additions at revision `d00cc656-0cfd-4c24-86af-362085c4d75d:1`.
+
+The live search smoke resolved each of five evidence IDs to the same quote and public URL. One sample measured 71 ms uncached and 18 ms cached. A local Docker sample showed M6 at 100.2 MiB, Postgres at 77.69 MiB and Redis at 4.5 MiB. A direct connection from M6 to GitHub's API address resolved by M5 failed with `Network is unreachable`. The model used CPU inference. ONNX Runtime emitted a GPU-discovery warning on this host.
+
+Ruff, mypy on 61 Python sources, and pip consistency checks passed. The 10 knowledge tests passed in the model-enabled Python 3.12 image against separate `kb_test` and Redis. These tests cover identity, aliases, repeatability, failed embedding rollback, source outages, all three retrieval modes, citation integrity, filters, cache TTL and invalidation. The fixture evaluator uses a distinct `kb_eval` database. The preliminary 20-query fixture is synthetic and AI-labelled. It measured nDCG@5 of 0.898635 keyword, 0.993696 vector and 0.964580 hybrid. See [the comparison](docs/knowledge-dataset.md). The fixture gate is separate from the academic human-reviewed evaluation.
+
+Host test discovery found 65 tests, with 47 passing and 18 integration tests skipped with no service configuration. The 10-test isolated knowledge run included its five otherwise skipped integration tests. The original app's Postgres/browser check and the new isolated knowledge job also run on PRs. The versioned gate passed locally after the final ranking comparison. A SQL audit compared all 2,537 stored quotes to their source articles and found zero unmatched quotes.
+
+| Verified local SHA-tagged image | Image ID |
+| --- | --- |
+| `scd-tools:dee5eab` | `sha256:b24c4f876728947a95f81842ff493af041f8d28214ef18a0c7ddfad69d942574` |
+| `scd-scouts:dee5eab` | `sha256:e7ece39e48fc4f7a4a4dfc461b50f5a06ced664838f98fca6bf656846e4e8932` |
+| `scd-kb:dee5eab` | `sha256:662b4ec74292774868709b7abdaf9d8dfd191a8bb36d56def8bc648fc18cb5ce` |
+| `scd-ingestion:dee5eab` | `sha256:d6f724620378d03e5e1182ae967da3cbcec7e8223873f050bc1332bcd12c898c` |
+| `scd-ingestion:0edd9f0` | `sha256:514ca5c34dfadcda3852d74f62581ac87eef129fded05b5231fbb873f59ffc2c` |
+
+The local knowledge and ingestion images were about 148 MB each per Docker image inspect. The newer ingestion tag emitted the run-linked trace for replay `f4324b9bd9984de28c6cbce082b0b763` in 2.063 seconds, keeping all counts and the index revision unchanged. The replayable snapshot was 3,700,074 bytes. Local digest evidence is separate from CI image builds and registry publication.
+
+### Next integration
+
+Phase 3 starts with M7 over the accepted cards, source dates, current coverage tags and stable citations. Define shared topic labels and trend windows with Nafay, then prepare named clusters, monthly series and representative evidence. Both students still need to provide ten hand-written queries each, verify graded relevance, and sample real record eligibility and deduplication. Integrate M3 and M13 without changing the recorded fixtures on this branch. The [AI log](docs/ai-usage.md) and [decision record](docs/decisions/0003-knowledge-index-and-evidence-identity.md) record the work and the open student review.

@@ -164,6 +164,27 @@ class SourceServiceTests(TestCase):
         })
         self.assertEqual(conflict.status_code, 409)
 
+    def test_bounded_pagination_requires_an_admitted_approval(self):
+        self.register()
+        hn = {"scope": RUN, "operation": "hn_show", "offset": 2, "limit": 2}
+        self.assertEqual(self.fetch(page=2).json()["code"], "approval_required")
+        self.assertEqual(self.fetch(page=6).status_code, 422)
+        self.assertEqual(
+            self.api.post("/fetch", json=hn, headers=FETCH_AUTH).json()["code"], "approval_required",
+        )
+        self.assertFalse(self.upstream.calls)
+        self.register(approval_id="paged-corpus")
+        self.upstream.replies["api.github.com"] = [
+            upstream({"items": [repository()], "total_count": 2}),
+        ]
+        self.upstream.replies["hacker-news.firebaseio.com"] = [ROBOTS, upstream([1, 2, 3, 4, 5])]
+        page = self.fetch(page=2, limit=1).json()
+        self.assertFalse(page["has_more"])
+        self.assertIn("page=2", self.upstream.calls[0][0])
+        feed = self.api.post("/fetch", json=hn, headers=FETCH_AUTH).json()
+        self.assertEqual(feed["item_ids"], [3, 4])
+        self.assertTrue(feed["has_more"])
+
     def test_durable_budget_rejects_racing_requests_before_external_work(self):
         self.register(pages=1)
         self.upstream.replies["api.github.com"] = [upstream({"items": []})]
