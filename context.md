@@ -493,3 +493,6 @@ Docker and the original Minikube profile recovered after the storage resize; ear
 
 
 Delivery build 8 subsequently succeeded at integration commit `1adb639`; nightly build 3 succeeded against the live 2,180-card corpus and its real baseline. Controlled build 9 failed the intended gate without changing deployed images, and a separate intentionally failed scouts rollout was reversed with the prior digest and readiness restored. Browser-to-M10 verification and issue #18 evidence coverage remain open; student reviews and hosted comparisons remain pending. See `docs/phase7-progress.md` for details.
+
+
+The live browser test passed with deterministic M9 and verified citations. An isolated browser-to-M10 test reached the selected model but failed its real-score assertion: all six dimensions abstained, with six citations in the verdict. The default remains deterministic. Browser service image scans and the exact observed abstention reasons are recorded in `docs/phase7-progress.md`; issue #18 remains incomplete.
