@@ -4,8 +4,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from contracts.discussion_approval import DiscussionSpec
 from contracts.guidance import Guidance, Usage
 from contracts.scouting import Query as PublicQuery
 from contracts.validation_scoring import Term
@@ -49,6 +55,20 @@ class LiveBrief(Contract):
     audience: Term
     feature: Term
     public_search: PublicQuery | None = None
+    discussion: DiscussionSpec | None = None
+
+    @model_validator(mode="after")
+    def separate_searches(self) -> "LiveBrief":
+        if self.public_search and self.discussion:
+            raise ValueError("Public npm search and discussion collection require separate approvals.")
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_compatible(self, handler: SerializerFunctionWrapHandler) -> dict:
+        result = handler(self)
+        if self.discussion is None:
+            result.pop("discussion", None)
+        return result
 
 
 class ValidationDraft(Contract):

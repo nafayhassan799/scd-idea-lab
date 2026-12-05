@@ -33,8 +33,7 @@ class CommentTarget(Contract):
 Target = Annotated[IssueTarget | CommentTarget, Field(discriminator="operation")]
 
 
-class DiscussionPlan(Contract):
-    scope: Scope
+class DiscussionSpec(Contract):
     topic: Topic
     card_id: ProductId
     product_source_id: ProductId
@@ -46,6 +45,10 @@ class DiscussionPlan(Contract):
         if len(identities) != len(set(identities)):
             raise ValueError("A target may only appear once in the approval scope.")
         return self
+
+
+class DiscussionPlan(DiscussionSpec):
+    scope: Scope
 
     def fingerprint(self) -> str:
         """Bind the exact displayed destinations, topic, family and run scope."""

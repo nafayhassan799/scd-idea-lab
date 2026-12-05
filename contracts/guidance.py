@@ -2,8 +2,14 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from contracts.discussion_approval import DiscussionPlan
 from contracts.verdict import Contract, NonEmpty
 
 Audience = Literal["student-clubs", "other"]
@@ -45,6 +51,16 @@ class Guidance(Contract):
     budget: GuidedBudget
     audience: Audience | None = None
     approval: Approval | None = None
+    discussion_plan: DiscussionPlan | None = None
+    discussion_hash: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_compatible(self, handler: SerializerFunctionWrapHandler) -> dict:
+        result = handler(self)
+        if self.discussion_plan is None:
+            result.pop("discussion_plan", None)
+            result.pop("discussion_hash", None)
+        return result
 
 
 class ClarificationAnswer(Contract):
@@ -53,3 +69,11 @@ class ClarificationAnswer(Contract):
 
 class BudgetDecision(Contract):
     decision: Approval
+    scope_hash: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_compatible(self, handler: SerializerFunctionWrapHandler) -> dict:
+        result = handler(self)
+        if self.scope_hash is None:
+            result.pop("scope_hash", None)
+        return result

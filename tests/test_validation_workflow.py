@@ -4,6 +4,7 @@ import sys
 from os import getenv
 from pathlib import Path
 from unittest import IsolatedAsyncioTestCase, skipUnless
+from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import httpx2
@@ -12,9 +13,13 @@ from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
 from contracts.discussion_approval import DiscussionPlan
-from contracts.validation import RunStatus
+from contracts.validation import RunStatus, ValidateInput
 from contracts.verdict import VerdictRequest
 from services.agentops.main import create_app as agentops_app
+from services.kb.discussion_policy import DiscussionPolicy
+from services.orchestrator.discussion import discussion_budget
+from services.orchestrator.live import LiveServices
+from services.orchestrator.live import requests as live_requests
 from services.orchestrator.main import create_app
 from services.orchestrator.repository import (
     MIGRATIONS,
@@ -157,6 +162,106 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
                                          (Jsonb(altered.model_dump(mode="json")), run_id))
             with self.assertRaises(GuidanceConflict):
                 await repository.approved_discussion_plan(claim)
+
+    async def test_live_discussion_checkpoint_requires_the_displayed_scope_hash(self):
+        repository = PostgresRuns(self.database_url)
+        plan = DiscussionPlan.model_validate({
+            "scope": {"kind": "run", "id": self.request.run_id}, "topic": "scheduling",
+            "card_id": "card-fixture", "product_source_id": "source-fixture",
+            "targets": [{"operation": "github_issue", "repository": "fixture/product", "number": 7}],
+        })
+        body = ValidateInput.model_validate({
+            "title": "Schedule for student clubs", "idea": "Help student clubs schedule their meetings.",
+            "fixture": "live", "profile": self.request.profile.model_dump(mode="json"),
+            "live": {"audience": "student clubs", "feature": "meeting scheduling",
+                     "discussion": plan.model_dump(exclude={"scope"}, mode="json")},
+        })
+        request, scoring = live_requests(body, self.request.run_id)
+        async with repository.pool:
+            await repository.migrate()
+            status = await repository.enqueue_live(body.title, body.idea, request, scoring, None,
+                                                   discussion_budget(plan), discussion_plan=plan)
+            self.assertEqual(status, RunStatus.WAITING_APPROVAL)
+            run_id = UUID(self.request.run_id)
+            snapshot = await repository.snapshot(run_id, self.owner)
+            assert snapshot and snapshot.guidance
+            self.assertEqual(snapshot.guidance.discussion_plan, plan)
+            self.assertEqual(snapshot.guidance.discussion_hash, plan.fingerprint())
+            with self.assertRaises(GuidanceConflict):
+                await repository.approve(run_id, self.owner, "approve", None)
+            with self.assertRaises(GuidanceConflict):
+                await repository.approve(run_id, self.owner, "approve", None, "0" * 64)
+            self.assertFalse(await repository.approve(run_id, uuid4(), "approve", None, plan.fingerprint()))
+            self.assertTrue(await repository.approve(run_id, self.owner, "approve", None, plan.fingerprint()))
+            claim = await repository.claim()
+            assert claim
+            self.assertEqual(await repository.approved_discussion_plan(claim), plan)
+            self.assertTrue(await repository.start_discussion(claim))
+            self.assertFalse(await repository.start_discussion(claim))
+
+    async def test_discussion_approval_api_displays_and_enforces_the_reviewed_scope(self):
+        policy = DiscussionPolicy(frozenset({("github_issue", "fixture/product#7", "scheduling", "origin-a")}),
+                                  "card-fixture", "source-fixture")
+        settings = LiveServices("http://validation:8000", "s" * 40, "http://tools:8000", "a" * 40,
+                                "b" * 40, "w" * 40, "http://kb:8000", policy)
+        body = {**self.body, "title": "Schedule for student clubs", "fixture": "live", "live": {
+            "audience": "student clubs", "feature": "meeting scheduling", "discussion": {
+                "topic": "scheduling", "card_id": "card-fixture", "product_source_id": "source-fixture",
+                "targets": [{"operation": "github_issue", "repository": "fixture/product", "number": 7}],
+            },
+        }}
+        app = create_app(fixture_mode=False, database_url=self.database_url)
+        with (
+            patch("services.orchestrator.main.LiveServices.configured", return_value=settings),
+            patch("services.orchestrator.main.process_queue", new_callable=AsyncMock),
+        ):
+            async with (
+                app.router.lifespan_context(app),
+                httpx2.AsyncClient(base_url="http://orchestrator", transport=httpx2.ASGITransport(app=app),
+                                   headers=self.headers) as client,
+            ):
+                unreviewed = json.loads(json.dumps(body))
+                unreviewed["live"]["discussion"]["targets"][0]["number"] = 8
+                self.assertEqual((await client.post("/validate", json=unreviewed)).status_code, 422)
+                mixed = json.loads(json.dumps(body))
+                mixed["live"]["public_search"] = "booking tools"
+                self.assertEqual((await client.post("/validate", json=mixed)).status_code, 422)
+                start = await client.post("/validate", json=body)
+                self.assertEqual(start.status_code, 202, start.text)
+                self.assertEqual(start.json()["status"], "waiting_approval")
+                path = "/runs/" + start.json()["run_id"]
+                shown = (await client.get(path)).json()["guidance"]
+                self.assertEqual(shown["discussion_plan"]["targets"], body["live"]["discussion"]["targets"])
+                self.assertEqual((await client.post(path + "/approve", json={"decision": "approve"})).status_code, 409)
+                approved = await client.post(path + "/approve", json={"decision": "approve",
+                                                                         "scope_hash": shown["discussion_hash"]})
+                self.assertEqual(approved.status_code, 200, approved.text)
+                self.assertEqual(approved.json()["status"], "queued")
+
+    async def test_declined_discussion_cannot_start_collection(self):
+        repository = PostgresRuns(self.database_url)
+        plan = DiscussionPlan.model_validate({
+            "scope": {"kind": "run", "id": self.request.run_id}, "topic": "scheduling",
+            "card_id": "card-fixture", "product_source_id": "source-fixture",
+            "targets": [{"operation": "github_issue", "repository": "fixture/product", "number": 7}],
+        })
+        body = ValidateInput.model_validate({
+            "title": "Schedule for student clubs", "idea": "Help student clubs schedule their meetings.",
+            "fixture": "live", "profile": self.request.profile.model_dump(mode="json"),
+            "live": {"audience": "student clubs", "feature": "meeting scheduling",
+                     "discussion": plan.model_dump(exclude={"scope"}, mode="json")},
+        })
+        request, scoring = live_requests(body, self.request.run_id)
+        async with repository.pool:
+            await repository.migrate()
+            await repository.enqueue_live(body.title, body.idea, request, scoring, None,
+                                          discussion_budget(plan), discussion_plan=plan)
+            self.assertTrue(await repository.approve(UUID(self.request.run_id), self.owner, "decline", None,
+                                                     plan.fingerprint()))
+            claim = await repository.claim()
+            assert claim
+            self.assertIsNone(await repository.approved_discussion_plan(claim))
+            self.assertFalse(await repository.start_discussion(claim))
 
     async def test_replay_reports_different_rules_and_reuses_the_saved_request(self):
         repository = PostgresRuns(self.database_url)

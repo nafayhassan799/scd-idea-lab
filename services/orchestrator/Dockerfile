@@ -9,6 +9,8 @@ RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /install /usr/local
 COPY contracts ./contracts
 COPY services/source_api.py ./services/source_api.py
+COPY services/kb/discussion_policy.py ./services/kb/discussion_policy.py
+COPY services/tools/discussion_allowlist.py ./services/tools/discussion_allowlist.py
 COPY services/orchestrator ./services/orchestrator
 USER 10001
 EXPOSE 8000

@@ -5,6 +5,8 @@ from unittest import TestCase
 from pydantic import ValidationError
 
 from contracts.discussion_approval import DiscussionPlan, require_matching_approval
+from contracts.guidance import BudgetDecision
+from contracts.validation import LiveBrief
 
 
 class DiscussionApprovalTests(TestCase):
@@ -51,3 +53,11 @@ class DiscussionApprovalTests(TestCase):
         raw["targets"] = [{"operation": "hn_comment", "item_id": i} for i in range(1, 7)]
         with self.assertRaises(ValidationError):
             DiscussionPlan.model_validate(raw)
+
+    def test_legacy_live_and_budget_messages_do_not_gain_optional_fields(self):
+        brief = LiveBrief(audience="student clubs", feature="scheduling")
+        self.assertNotIn("discussion", brief.model_dump(mode="json"))
+        self.assertEqual(BudgetDecision(decision="approve").model_dump(mode="json"), {"decision": "approve"})
+        raw = self.plan().model_dump(exclude={"scope"})
+        with self.assertRaises(ValidationError):
+            LiveBrief(audience="student clubs", feature="scheduling", public_search="booking tools", discussion=raw)

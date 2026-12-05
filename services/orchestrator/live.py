@@ -3,6 +3,8 @@
 import asyncio
 from dataclasses import dataclass
 from os import environ
+from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx2
 
@@ -16,6 +18,7 @@ from contracts.validation_scoring import (
     ValidationResponse,
 )
 from contracts.verdict import Abstention, Dimension, VerdictRequest
+from services.kb.discussion_policy import DiscussionPolicy
 from services.orchestrator.repository import Claim, PostgresRuns
 from services.source_api import valid_token
 
@@ -37,18 +40,44 @@ class LiveServices:
     tools: str
     budget_token: str
     fetch_token: str
+    discussion_write_token: str = ""
+    kb_url: str = "http://kb:8000"
+    discussion_policy: DiscussionPolicy | None = None
 
     @classmethod
     def configured(cls) -> "LiveServices | None":
         scorer = environ.get("VALIDATION_SCORER_URL")
         if not scorer:
             return None
+        discussion_enabled = environ.get("DISCUSSION_COLLECTION_ENABLED") == "1"
+        policy = None
+        if discussion_enabled:
+            policy_path = environ.get("DISCUSSION_POLICY", "")
+            if not policy_path:
+                raise ValueError("Discussion collection requires a reviewed source policy.")
+            policy = DiscussionPolicy.load(Path(policy_path))
         settings = cls(
             scorer, environ.get("VALIDATION_API_TOKEN", ""), environ.get("TOOLS_API_URL", "http://tools:8000"),
             environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""),
+            environ.get("KB_DISCUSSION_TOKEN", "") if discussion_enabled else "",
+            environ.get("KB_API_URL", "http://kb:8000"),
+            policy,
         )
         if not all(valid_token(token) for token in (settings.score_token, settings.budget_token, settings.fetch_token)):
             raise ValueError("Live validation requires scorer, budget and fetch credentials.")
+        if settings.discussion_write_token and (
+            not valid_token(settings.discussion_write_token)
+            or settings.discussion_write_token in {settings.score_token, settings.budget_token, settings.fetch_token}
+        ):
+            raise ValueError("Discussion ingestion requires a distinct M6 write credential.")
+        if discussion_enabled and not settings.discussion_write_token:
+            raise ValueError("Discussion collection is enabled but its M6 credential is missing.")
+        if discussion_enabled:
+            for endpoint, host in ((settings.kb_url, "kb"), (settings.tools, "tools")):
+                route = urlsplit(endpoint)
+                if (route.scheme != "http" or route.hostname not in {host, "127.0.0.1"} or route.username
+                        or route.password or route.path not in {"", "/"} or route.query or route.fragment):
+                    raise ValueError("Discussion collection requires internal M5 and M6 endpoints.")
         return settings
 
     async def scout(
