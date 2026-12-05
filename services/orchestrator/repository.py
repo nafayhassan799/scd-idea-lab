@@ -18,7 +18,7 @@ from contracts.discovery import (
     DiscoveryRecord,
     Proposal,
 )
-from contracts.discussion_approval import DiscussionPlan
+from contracts.discussion_approval import DiscussionPlan, require_matching_approval
 from contracts.guidance import Approval, Audience, GuidedBudget, Usage
 from contracts.validation import (
     RecordedFixture,
@@ -171,6 +171,26 @@ class PostgresRuns:
                 (decision, run_id),
             )
         return True
+
+    async def approved_discussion_plan(self, claim: Claim) -> DiscussionPlan | None:
+        """Read an approved scope only for the worker holding the live run lease."""
+        async with self.pool.connection() as connection:
+            row = await (await connection.execute(
+                "SELECT d.plan,d.plan_hash,d.decision FROM discussion_approvals d "
+                "JOIN validation_runs v ON v.id=d.run_id "
+                "WHERE v.id=%s AND v.lease_id=%s AND v.status='running' AND v.lease_until > now()",
+                (claim.run_id, claim.lease_id),
+            )).fetchone()
+        if row is None or row["decision"] != "approve":
+            return None
+        plan = DiscussionPlan.model_validate(row["plan"])
+        if plan.scope.kind != "run" or UUID(plan.scope.id) != claim.run_id:
+            raise GuidanceConflict("The stored discussion scope does not match the run.")
+        try:
+            require_matching_approval(plan, row["decision"], row["plan_hash"])
+        except ValueError as exc:
+            raise GuidanceConflict("The stored discussion scope failed approval verification.") from exc
+        return plan
 
     async def enqueue(
         self,
