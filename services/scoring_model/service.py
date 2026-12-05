@@ -39,6 +39,9 @@ class Result:
     output_tokens: int | None = None
     usd_micros: int | None = None
     fallback_status: str = "not_attempted"
+    abstention_code: str | None = None
+    local_input_tokens: int | None = None
+    local_output_tokens: int | None = None
 
 
 class ToolClient:
@@ -78,7 +81,7 @@ def hosted_request(task: RubricTask, prompt: list[dict[str, str]]) -> HostedInfe
         raise ValueError("Personal or credential-like text cannot be sent to hosted inference.")
     fingerprint = hashlib.sha256(
         f"{task.scope.kind}/{task.scope.id}/{task.idea_id}/{task.idea_version}/{task.profile_version}/"
-        f"{task.dimension.value}/{task.rubric_version}/{payload}".encode()
+        f"{task.dimension.value}/{task.rubric_version}/{prompt[0]['content']}/{payload}".encode()
     ).hexdigest()
     return HostedInference(
         scope=task.scope, parent_step=task.parent_step, request_id="score-" + fingerprint[:48],
@@ -115,22 +118,24 @@ class Scoring:
         return await asyncio.wait_for(asyncio.shield(job), timeout=remaining)
 
     async def score(self, task: RubricTask, rubric: dict) -> Result:
-        def abstain(reason: str, retries: int = 0, status: str = "not_attempted") -> Result:
+        total_input = total_output = retries = 0
+
+        def abstain(reason: str, code: str, status: str = "not_attempted") -> Result:
             return Result(BackendDecision(
                 dimension=task.dimension, rubric_version=task.rubric_version, model=ABSTENTION_MODEL,
                 reason=reason,
-            ), "abstention", retries=retries, fallback_status=status)
+            ), "abstention", retries=retries, fallback_status=status, abstention_code=code,
+                          local_input_tokens=total_input or None, local_output_tokens=total_output or None)
 
         if task.rubric_version != rubric["version"]:
             raise ValueError("Unsupported rubric version.")
         if not task.qualifying_ids:
-            return abstain("No qualifying evidence supports this dimension.")
+            return abstain("No qualifying evidence supports this dimension.", "no_admissible_evidence")
         try:
             initial = messages(task, rubric, version=self.prompt_version)
         except PromptTooLong:
-            return abstain("The verified evidence exceeds the scoring context budget.")
+            return abstain("The verified evidence exceeds the scoring context budget.", "context_budget")
         engine = self.engine
-        retries = 0
         if engine is not None:
             deadline = time.monotonic() + self.local_seconds
             for attempt in range(2):
@@ -141,9 +146,13 @@ class Scoring:
                     prompt = messages(task, rubric, corrective=True, version=self.prompt_version) if attempt else initial
                     retries += attempt
                     generated = await self.local(partial(engine.generate, prompt), timeout)
+                    total_input += generated.input_tokens
+                    total_output += generated.output_tokens
                     checked = parse_output(generated.text, task, engine.model_id)
-                    return Result(checked, "local_tuned", retries=retries, input_tokens=generated.input_tokens,
-                                  output_tokens=generated.output_tokens)
+                    return Result(checked, "local_tuned", retries=retries, input_tokens=total_input,
+                                  output_tokens=total_output, local_input_tokens=total_input,
+                                  local_output_tokens=total_output,
+                                  abstention_code="model_abstained" if checked.score is None else None)
                 except PromptTooLong:
                     break
                 except ValueError:
@@ -151,21 +160,23 @@ class Scoring:
                 except (RuntimeError, TimeoutError, OSError):
                     break
         if self.fallback is None:
-            return abstain("A valid local score was unavailable and hosted inference is disabled.", retries)
+            return abstain("A valid local score was unavailable and hosted inference is disabled.", "no_valid_local_score")
         try:
             body = hosted_request(task, initial)
             reply = await asyncio.wait_for(self.fallback.request(body), timeout=self.hosting_seconds)
         except httpx2.HTTPStatusError as exc:
             status = "budget_or_approval_denied" if exc.response.status_code in {403, 409, 429} else "unavailable"
-            return abstain("Hosted inference was unavailable or lacked budget authorization.", retries, status)
+            return abstain("Hosted inference was unavailable or lacked budget authorization.", status, status)
         except (ValueError, httpx2.HTTPError, TimeoutError):
-            return abstain("Hosted inference was unavailable or its input was unsuitable.", retries, "unavailable")
+            return abstain("Hosted inference was unavailable or its input was unsuitable.", "hosted_unavailable", "unavailable")
         try:
             agreed = parse_output(reply.text, task, reply.model)
         except ValueError:
-            result = abstain("Hosted inference returned an invalid rating or citation.", retries, "invalid_response")
+            result = abstain("Hosted inference returned an invalid rating or citation.", "invalid_hosted_score", "invalid_response")
             result.input_tokens, result.output_tokens = reply.input_tokens, reply.output_tokens
             result.usd_micros = reply.accounted_usd_micros
             return result
         return Result(agreed, "hosted", retries, reply.input_tokens, reply.output_tokens,
-                      reply.accounted_usd_micros, "succeeded")
+                      reply.accounted_usd_micros, "succeeded",
+                      abstention_code="model_abstained" if agreed.score is None else None,
+                      local_input_tokens=total_input or None, local_output_tokens=total_output or None)

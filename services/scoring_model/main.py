@@ -123,10 +123,10 @@ def create_app(engine: Generator | None = None, fallback: ToolClient | None = No
                 "dimension": task.dimension.value, "model": result.decision.model, "deployment": release,
                 "route": result.route, "fallback_status": result.fallback_status, "rubric_version": task.rubric_version,
                 "evidence_count": len(task.qualifying_ids), "abstentions": int(result.decision.score is None),
-                "abstention_code": (None if result.decision.score is not None else
-                                    ("no_admissible_evidence" if not task.qualifying_ids else result.route)),
+                "abstention_code": result.abstention_code,
                 "prompt_version": app.state.scoring.prompt_version, "latency_ms": latency, "retries": result.retries,
                 "tokens_in": result.input_tokens, "tokens_out": result.output_tokens,
+                "local_tokens_in": result.local_input_tokens, "local_tokens_out": result.local_output_tokens,
                 "accounted_usd_micros": result.usd_micros, "ts": datetime.now(UTC).isoformat(),
             }), flush=True)
             return result.decision

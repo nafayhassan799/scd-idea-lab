@@ -15,6 +15,7 @@ from contracts.producer_trace import ProducerTrace
 from contracts.scouting import Scope, StepId
 from contracts.verdict import Contract
 from jobs.evaluation import behavior, drift, quality, retrieval, verdict
+from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
 from jobs.scoring_model.artifacts import write_json
 from jobs.scoring_model.dataset import DATA
@@ -249,6 +250,7 @@ def main() -> None:
     else:
         gates, results = compare_drift(args, scope)
     failed = any(check.status == "fail" for check in gates)
+    results["policy_registry"] = registry()
     report = EvaluationReport(
         run_id=scope.id, parent_step=args.parent_step, timestamp=datetime.now(UTC),
         mode=args.command, gates=gates, results=results,

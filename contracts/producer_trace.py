@@ -31,6 +31,8 @@ class ProducerTrace(Correlated):
     abstention_code: Tag | None = None
     tokens_in: Count | None = None
     tokens_out: Count | None = None
+    local_tokens_in: Count | None = None
+    local_tokens_out: Count | None = None
     accounted_usd_micros: Count | None = None
     retries: Count | None = None
     pages: Count | None = None
