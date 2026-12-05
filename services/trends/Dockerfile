@@ -1,11 +1,11 @@
-FROM python:3.12.10-slim AS build
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
 WORKDIR /build
 COPY services/verdict/requirements.txt ./services/verdict/requirements.txt
 COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
 COPY services/trends/requirements.txt ./services/trends/requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r services/trends/requirements.txt
 
-FROM python:3.12.10-slim
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && install -d -o app -g app -m 0700 /var/lib/scd-trends

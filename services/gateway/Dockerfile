@@ -1,10 +1,10 @@
-FROM python:3.12.10-slim AS build
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
 WORKDIR /build
 COPY services/verdict/requirements.txt ./requirements.txt
 COPY requirements-redis.txt ./
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt -r requirements-redis.txt httpx2==2.17.0 email-validator==2.4.0
 
-FROM python:3.12.10-slim
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /install /usr/local

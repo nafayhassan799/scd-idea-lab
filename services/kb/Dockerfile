@@ -1,16 +1,16 @@
-FROM python:3.12.10-slim AS dependencies
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS dependencies
 WORKDIR /build
 COPY services/verdict/requirements.txt ./services/verdict/requirements.txt
 COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
 COPY services/kb/requirements.txt ./services/kb/requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r services/scouts/requirements.txt -r services/kb/requirements.txt
 
-FROM python:3.12.10-slim AS model
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS model
 WORKDIR /build
 COPY services/kb/model_files.py .
 RUN python model_files.py --target /model
 
-FROM python:3.12.10-slim AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=dependencies /install /usr/local

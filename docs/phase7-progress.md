@@ -20,3 +20,11 @@ Use trusted, cross-reviewed repository revisions for both Pipeline-from-SCM jobs
 | `idea-lab-evaluation` | `Jenkinsfile.evaluation` | Nightly fixture and retrieval gate. Install the same Python requirements and the pinned MiniLM files, then configure `KB_EVAL_DATABASE_URL` for its dedicated fixture database. |
 
 Jenkins archives each build's revision and outputs together under its own build tag. Capture one passing release and one failed gate that stops before push and deployment. The live evaluation requires the student input files in the [M13 checklist](student-evaluation.md) before its Kubernetes schedule can be enabled. A smoke checkout and a completed Kubernetes fixture Job are separate from a full Jenkins release.
+
+GitHub PR image builds also publish Trivy report artifacts for inspection. Their scan steps fail if the scan itself fails. The Jenkins release scan blocks registry push when it finds high or critical vulnerabilities.
+
+## Shared integration verification
+
+On December 5, 2026, the shared Minikube cluster rolled out Orchestrator and Validation from `fe518520af1a` and the UI API returned ready. All nine Playwright tests passed, including live citation-backed Validate with optional npm approval. The backend suite passed all 132 cases across the main run and a separate live decline and replay test. Ruff, mypy, the UI build and strict Kubernetes validation passed.
+
+The evaluation fixture Job completed in `idea-validator`. The synthetic 20-query retrieval gate passed in all three modes, with nDCG@5 of 0.90 for keyword, 0.99 for vector and 0.96 for hybrid, and citation integrity of 1.00 in each mode. A disposable verdict label change failed the expected rule gate and produced a failure report. The Jenkins deploy shell also restored the prior image in an isolated test with a simulated smoke failure. The Jenkins controller still needs a configured release and nightly run to produce actual pipeline evidence.

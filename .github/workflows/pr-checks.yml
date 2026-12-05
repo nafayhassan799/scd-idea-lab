@@ -87,6 +87,10 @@ jobs:
       - run: docker build -f services/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:${{ github.sha }} .
       - if: matrix.service == 'scouts' || matrix.service == 'tools'
         run: test "$(docker image inspect --format '{{.Config.User}}' ${{ matrix.service }}:${{ github.sha }})" = 10001
+      - uses: ./.github/actions/image-scan
+        with:
+          image: ${{ matrix.service }}:${{ github.sha }}
+          component: ${{ matrix.service }}
   kubernetes:
     name: Kubernetes manifest validation
     runs-on: ubuntu-latest

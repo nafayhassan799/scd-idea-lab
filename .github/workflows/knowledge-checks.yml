@@ -32,6 +32,10 @@ jobs:
           if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); fi
           docker build "${args[@]}" .
           test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = 10001
+      - uses: ./.github/actions/image-scan
+        with:
+          image: scd-${{ matrix.service }}:${{ github.sha }}
+          component: ${{ matrix.service }}
 
   retrieval:
     name: Knowledge integration and retrieval quality gate
