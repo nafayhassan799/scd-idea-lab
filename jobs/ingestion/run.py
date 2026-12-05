@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import sys
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
@@ -69,4 +70,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(run(args.snapshot), sort_keys=True))
+    report = run(args.snapshot)
+    print(json.dumps({
+        "schema_version": "1", "scope": {"kind": "job", "id": report["run_id"]},
+        "parent_step": None, "step_id": report["run_id"], "agent": "ingestion",
+        "kind": "decision", "tool": "snapshot_index", "status": "completed",
+        "snapshot_sha256": report["snapshot_sha256"], "index_revision": report["index_revision"],
+        "latency_ms": report["latency_ms"], "added_cards": report["added_cards"],
+        "source_errors": report["source_errors"], "ts": datetime.now(UTC).isoformat(),
+    }), file=sys.stderr)
+    print(json.dumps(report, sort_keys=True))
