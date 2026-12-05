@@ -4,14 +4,16 @@ import hashlib
 import os
 import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest import TestCase, skipUnless
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from redis import Redis
 
 from contracts.knowledge import SearchFilters, SearchRequest
 from contracts.scouting import PublicRecord, Scope
-from contracts.trends import AnalyticsPage, AnalyticsQuery
+from contracts.trends import AnalyticsPage, AnalyticsQuery, AnalyticsState, KnowledgeRevision
 from contracts.verdict import EvidenceItem
 from jobs.ingestion.evaluate import gate, score
 from jobs.ingestion.index import ingest, totals
@@ -42,6 +44,21 @@ def sample(source="github", native="11", title=None, text=DESCRIPTION, link=None
         "title": title or default_title, "text": text, "related_urls": [link] if link else [],
         "published_at": DATE, "fetched_at": DATE, "content_sha256": hashlib.sha256(text.encode()).hexdigest(),
     } | fields)
+
+
+class RevisionApiCompatibilityTests(TestCase):
+    def test_read_revision_omits_analytics_only_coverage_field(self):
+        state = AnalyticsState(index_revision="11111111-2222-3333-4444-555555555555:7",
+                               model_revision="fixture-model", coverage_revision="a" * 64)
+        index = SimpleNamespace(dsn="unused", embedder=SimpleNamespace(version="fixture-model"))
+        with patch("services.kb.main.get_state", return_value=state):
+            with TestClient(create_app(index=index, cache=object(), token=TOKEN, analytics_token="a" * 40)) as client:
+                read = client.get("/revision", headers={"Authorization": f"Bearer {TOKEN}"})
+                analytics = client.get("/analytics/state", headers={"Authorization": f"Bearer {'a' * 40}"})
+        self.assertEqual(read.status_code, 200)
+        self.assertEqual(set(read.json()), {"schema_version", "index_revision", "model_revision"})
+        self.assertEqual(KnowledgeRevision.model_validate(read.json()).index_revision, state.index_revision)
+        self.assertEqual(analytics.json()["coverage_revision"], state.coverage_revision)
 
 
 class NormalizationTests(TestCase):
@@ -256,6 +273,7 @@ class KnowledgeIntegrationTests(TestCase):
             read_auth = {"Authorization": f"Bearer {api_token}"}
             self.assertEqual(api.get("/revision", headers=auth).status_code, 401)
             state = api.get("/revision", headers=read_auth).raise_for_status().json()
+            self.assertEqual(set(state), {"schema_version", "index_revision", "model_revision"})
             self.assertEqual(api.get("/analytics/records", headers={"Authorization": f"Bearer {api_token}"}).status_code, 401)
             self.assertEqual(api.get("/analytics/records", params={"limit": 81}, headers=auth).status_code, 422)
             response = api.get("/analytics/records", params={"limit": 2}, headers=auth)
