@@ -41,6 +41,8 @@ Redis TTL defaults to 300 seconds. The key covers the folded query, normalized f
 
 ## Private analytics export
 
+`GET /revision` returns the current index and embedding model revisions with `KB_API_TOKEN`, the same service authorization used for search and citations. M9 uses this small endpoint to pin its read sequence, without requiring the separate analytics export credential.
+
 `GET /analytics/state` returns the current index and model revisions. `GET /analytics/records?limit=80` starts an export of canonical card memberships, with source, name, summary, tags, URL, independent origin, published/updated/fetched timestamps, original citations, and the average of the record's stored MiniLM chunk vectors. The first page includes corpus counts, coverage timestamps, and source health. Use `next_cursor` and the first page's `index_revision` in `GET /analytics/records?limit=80&revision=<index_revision>&after=<next_cursor>` until the cursor is null. Each page uses a read-only repeatable-read transaction. A revision change returns 409 and the consumer restarts. `limit` accepts 1–80, defaults to 60. Both endpoints require `Authorization: Bearer <KB_ANALYTICS_TOKEN>` and use [shared analytics contracts](../contracts/trends.py).
 
 The additive migration adds `source_record.updated_at`. To backfill an existing volume, build the current KB and ingestion images and replay the original Phase 2 JSONL. Records with matching fingerprints fill a previously null update date without replacing their cards, memberships, chunks, or citations. An actual metadata change increments the index revision once per ingest. An unchanged second replay produces zero backfills and no revision change. npm version dates remain separate from publication dates.

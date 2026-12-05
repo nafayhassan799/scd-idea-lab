@@ -24,3 +24,5 @@ This is a proposed version-one contract for the team to review together. Pydanti
 - The knowledge base assigns independent source IDs, and the critic determines whether a cited claim is supported. M11 validates citation references and applies thresholds to the prepared evidence and scores.
 
 The fetch, search, trace and orchestration routes will get their own payload definitions as their services are integrated.
+
+Phase 4 M9 produces this `VerdictRequest` as `verdict_request` on its aggregate response, with four worker results and six canonical dimension slots. See the [live scoring integration proposal](validation-api.md#integration-proposal-for-nafay) for partial results, selective what-if dispatch, evidence verification and the remaining application wiring.

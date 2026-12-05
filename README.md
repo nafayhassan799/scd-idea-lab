@@ -201,6 +201,24 @@ docker compose @scdCompose exec -T trends python -m services.trends.refresh --jo
 
 Only the M7 analytics network connects `trends` to `kb:8000`. M7 uses no host port or external network and saves its current analysis on the `trends-state` volume. The Compose health check verifies process liveness before the initial refresh. Use `/ready` to check that the analysis matches M6. See the [API and integration contract](docs/trends-api.md), [student evaluation worksheet](docs/trends-review.md), and [Phase 3 verification](context.md#phase-3-handoff).
 
+## Live validation scoring
+
+M9 exposes four parallel workers through one internal service. It verifies M6 evidence and the index revision, uses M7 for optional niche context, and returns six scoring slots and an M11-compatible payload. The current backend runs a deterministic rubric baseline. The recorded application remains the browser workflow while live M3 integration is being prepared.
+
+Add a distinct 32-character or longer `VALIDATION_API_TOKEN` to the ignored Phase 2 environment file. Keep the existing `KB_API_TOKEN`, `TRENDS_API_TOKEN`, and database credentials. From the repository root, extend the [M7 Compose setup](#niche-analytics) with the following commands.
+
+```powershell
+$env:SCD_VALIDATION_IMAGE_TAG = git rev-parse --short HEAD
+$env:SCD_KB_IMAGE_TAG = $env:SCD_VALIDATION_IMAGE_TAG
+$scdCompose += @('-f','docker-compose.validation.yml')
+docker compose @scdCompose build kb validation
+docker compose @scdCompose up -d --wait kb trends validation
+Get-Content tests/smoke_validation_scorers.py -Raw | docker compose @scdCompose exec -T validation python - | Set-Content -Encoding utf8 .idea-lab-data/phase4-validation-smoke.json
+& .venv/Scripts/python.exe -m tests.smoke_validation_scorers --replay .idea-lab-data/phase4-validation-smoke.json
+```
+
+Use `VALIDATION_KB_URL` and `VALIDATION_TRENDS_URL` only for the permitted internal endpoints or localhost tests. M9 has no published port and needs no external inference. The smoke captures live scores and replays the exact payloads through the existing M11 HTTP application. See the [API and integration proposal](docs/validation-api.md), [scoring rubric](docs/validation-rubrics.md), and [Phase 4 handoff](context.md#phase-4-handoff).
+
 ## Run services without Docker
 
 With a local Postgres instance, install the development requirements below, then open a separate PowerShell terminal for each API process from the project root. The profiles service applies migrations at startup.

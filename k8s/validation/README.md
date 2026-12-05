@@ -1,0 +1,5 @@
+# M9 Kubernetes overlay
+
+This overlay targets the `idea-validator` namespace and labels used in Nafay's open Kubernetes baseline, scouting and knowledge branches. Render with `kubectl kustomize k8s/validation`. Use the existing baseline's restricted Pod security and DNS egress. Supply a verified commit-tagged or digest-pinned image, configure `validation-api-credentials`, and use the existing `kb-api-credentials` and optional `trends-api-credentials` Secrets. Their `token` keys must be managed outside Git.
+
+M9 requires a KB build with `GET /revision`. The three policies allow orchestrator-to-M9 and M9-to-KB/M7 on TCP 8000. Only the authorized calling service should receive the M9 token. M7 must have a current analysis when its optional Secret is used. The manifest sets a rolling update with zero unavailable replicas and uses local measured memory as the starting request. The Service is internal and M9 has no public CIDR egress rule. Server validation, rollout, NetworkPolicy enforcement, resource sizing and scanning remain work for the designated cluster.
