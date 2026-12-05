@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sqlite3
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +15,7 @@ from pydantic import AwareDatetime, JsonValue
 from contracts.producer_trace import ProducerTrace
 from contracts.scouting import Scope, StepId
 from contracts.verdict import Contract
-from jobs.evaluation import behavior, drift, quality, retrieval, verdict
+from jobs.evaluation import behavior, drift, hosted, quality, retrieval, verdict
 from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
 from jobs.scoring_model.artifacts import sha256, write_json
@@ -126,6 +127,16 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
         retrieval_result = retrieval.measure(client, sources, scope, args.parent_step)
     scoring = read(args.scoring_report)
     human_scoring = verified_scoring_review(scoring, args.scoring_reviews)
+    hosted_summary = None
+    if human_scoring and getattr(args, "hosted_ledger", None) and getattr(args, "hosted_traces", None):
+        try:
+            hosted_summary = hosted.verify_hosted(scoring, DATA / "v1", args.scoring_reviews,
+                                                   args.hosted_ledger, args.hosted_traces)
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error):
+            pass
+    if hosted_summary is not None:
+        scoring = dict(scoring)
+        scoring["models"] = {**scoring.get("models", {}), "hosted": hosted_summary}
     results = {"retrieval": retrieval_result, "verdict": verdict.measure(cases, reference), "scoring": scoring,
                "index_revision": retrieval_result["index_revision"]}
     return [
@@ -136,8 +147,8 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
              detail="Two independent decisions and reconciliation supplied for every final verdict case."),
         Gate(name="human_scoring_review", category="academic", status="pass" if human_scoring else "pending",
              detail="All 60 independent scoring labels are required for academic reporting."),
-        Gate(name="hosted_model_comparison", category="academic", status="pending",
-             detail="Pending: attributable hosted measurements and independently verified M5 usage are not implemented."),
+        Gate(name="hosted_model_comparison", category="academic", status="pass" if hosted_summary else "pending",
+             detail="Requires a complete comparison bound to a trusted M5 ledger and producer trace export."),
     ], results
 
 
@@ -221,6 +232,8 @@ def parser() -> argparse.ArgumentParser:
     work["full"].add_argument("--scoring-report", type=Path, required=True)
     work["full"].add_argument("--scoring-reviews", type=Path,
                               help="Actual completed held-out student review file, checked against the report.")
+    work["full"].add_argument("--hosted-ledger", type=Path, help="Trusted, read-only M5 ledger snapshot.")
+    work["full"].add_argument("--hosted-traces", type=Path, help="M5 producer trace JSONL export.")
     work["drift"].add_argument("--baseline", type=Path, required=True)
     work["drift"].add_argument("--current", type=Path, required=True)
     for option in ("baseline", "retrieval-report", "scoring-report", "scoring-cases", "verdict-report"):
