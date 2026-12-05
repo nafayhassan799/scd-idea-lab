@@ -82,6 +82,10 @@ def create_app(
         except (psycopg.Error, ValueError) as exc:
             raise SourceFailure("not_ready") from exc
 
+    @app.get("/revision", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate)])
+    def index_revision() -> AnalyticsState:
+        return analytics_state()
+
     @app.get("/analytics/records", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate_export)])
     def analytics_records(query: Annotated[AnalyticsQuery, Query()]) -> AnalyticsPage:
         runtime: SearchIndex = app.state.index

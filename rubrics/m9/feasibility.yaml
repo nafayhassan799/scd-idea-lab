@@ -1,0 +1,23 @@
+dimension: feasibility
+version: m9-validation-v1
+direction: higher_is_favorable
+abstention: "Use an explicit abstention when admissible evidence does not support a rating."
+anchors:
+  0:
+    condition: "A required capability exceeds available compute or the scope is impossible within declared constraints."
+    synthetic_example: "The comparable workload needs paid compute and the saved profile only has a laptop."
+  1:
+    condition: "An evidence-linked scope estimate exceeds available hours."
+    synthetic_example: "A grounded build estimate requires 50 hours and the profile has 20."
+  2:
+    condition: "The scope barely fits and delivery or capability uncertainty remains substantial."
+    synthetic_example: "Documented dependencies fit the time budget only if unverified deployment assumptions hold."
+  3:
+    condition: "Comparable features and declared scope fit available hours with limited margin."
+    synthetic_example: "A 50-hour analogue-based estimate fits the 56-hour project."
+  4:
+    condition: "Hours and compute fit with a meaningful margin."
+    synthetic_example: "The profile has 70 hours for a 50-hour scoped estimate and suitable compute."
+  5:
+    condition: "Verified analogues and student constraints support ample delivery margin."
+    synthetic_example: "A bounded 50-hour scope fits a 100-hour budget with the required compute."

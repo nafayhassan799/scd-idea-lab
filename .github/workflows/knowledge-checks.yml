@@ -17,6 +17,7 @@ jobs:
           - {service: kb, file: services/kb/Dockerfile, target: kb}
           - {service: ingestion, file: services/kb/Dockerfile, target: ingestion}
           - {service: trends, file: services/trends/Dockerfile}
+          - {service: validation, file: services/validation_scorers/Dockerfile}
     steps:
       - uses: actions/checkout@v4
       - name: Build assigned image by commit SHA
@@ -72,4 +73,16 @@ jobs:
         run: python -c 'import os,psycopg; db=psycopg.connect(os.environ["KB_EVAL_DATABASE_URL"],autocommit=True); db.execute("CREATE DATABASE kb_test")'
       - run: python -m unittest discover -s tests -p test_knowledge.py -v
       - run: python -m unittest discover -s tests -p test_trends.py -v
+      - run: python -m unittest discover -s tests -p test_validation_scorers.py -v
       - run: python -m jobs.ingestion.evaluate --gate
+
+  validation-manifests:
+    name: M9 Kubernetes manifest validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
+      - run: |
+          kubectl create namespace idea-validator
+          kubectl label namespace idea-validator pod-security.kubernetes.io/enforce=restricted
+          kubectl apply --dry-run=server --validate=strict -k k8s/validation

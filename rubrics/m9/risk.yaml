@@ -1,0 +1,23 @@
+dimension: risk
+version: m9-validation-v1
+direction: higher_is_favorable
+abstention: "Use an explicit abstention when admissible evidence does not support a rating."
+anchors:
+  0:
+    condition: "A documented legal or safety blocker conflicts with the proposed use."
+    synthetic_example: "The required dependency documentation explicitly prohibits commercial use and the idea declares commercial use."
+  1:
+    condition: "Material documented problems can be reduced only with major scope or dependency changes."
+    synthetic_example: "A required service documents severe operating limitations and the idea processes sensitive data."
+  2:
+    condition: "Cited operational, privacy or dependency risks remain material."
+    synthetic_example: "The external dependency has documented rate limits and personal data flows require work."
+  3:
+    condition: "Ordinary cited dependency risks appear manageable within declared scope."
+    synthetic_example: "One dependency requires credentials and a bounded local build avoids sensitive data."
+  4:
+    condition: "Specific evidence supports a low-risk design with verified mitigations and limited dependencies."
+    synthetic_example: "The scoped stack and dependencies document an offline path and reviewed handling for the relevant data."
+  5:
+    condition: "Evidence supports absence of material risk within the assessed scope and verified constraints."
+    synthetic_example: "Dependency, privacy and deployment documentation collectively support the bounded local design."

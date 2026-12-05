@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: validation
+spec:
+  selector:
+    app: validation
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: validation
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: validation
+  template:
+    metadata:
+      labels:
+        app: validation
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: idea-lab/validation:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: VALIDATION_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: validation-api-credentials
+                  key: token
+            - name: KB_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kb-api-credentials
+                  key: token
+            - name: TRENDS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: trends-api-credentials
+                  key: token
+                  optional: true
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 96Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
