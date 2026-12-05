@@ -32,7 +32,13 @@ from contracts.verdict import Dimension, ScoredDimension, VerdictRequest
 from jobs.scoring_model.artifacts import sha256, verify
 from jobs.scoring_model.contributions import audit
 from jobs.scoring_model.dataset import DATA, build, check, generate, load, scenarios
-from jobs.scoring_model.prompts import messages, parse_output, rubrics, target_text
+from jobs.scoring_model.prompts import (
+    PromptTooLong,
+    messages,
+    parse_output,
+    rubrics,
+    target_text,
+)
 from services.scoring_model.engine import Generation, load_adapter_manifest
 from services.scoring_model.main import create_app
 from services.scoring_model.service import Scoring, ToolClient, hosted_request
@@ -154,6 +160,18 @@ class DatasetTests(TestCase):
 
 
 class M10Tests(TestCase):
+    def test_tokenized_context_overflow_reports_context_budget(self):
+        class OverflowEngine(FakeEngine):
+            def generate(self, messages, timeout):
+                raise PromptTooLong("Actual tokenized prompt exceeds the model context.")
+
+        with TestClient(create_app(OverflowEngine([]), token=API_TOKEN)) as api:
+            response = api.post("/score", json=fixture_task().model_dump(mode="json"), headers=AUTH).raise_for_status()
+            metrics = api.get("/metrics", headers=AUTH).raise_for_status().json()
+        self.assertEqual(response.headers["x-m10-route"], "abstention")
+        self.assertIn("context budget", response.json()["reason"])
+        self.assertEqual(metrics["counts"]["abstention"], 1)
+
     def test_authentication_health_and_actual_identity(self):
         good = target_text(candidate().target)
         engine = FakeEngine([good])
