@@ -32,6 +32,7 @@ services:
       KB_REDIS_URL: redis://kb-cache:6379/0
       KB_CACHE_TTL: ${KB_CACHE_TTL:-300}
       KB_API_TOKEN: ${KB_API_TOKEN:?Set KB_API_TOKEN}
+      KB_ANALYTICS_TOKEN: ${KB_ANALYTICS_TOKEN:-}
     networks: [scout-internal, kb-data]
     depends_on:
       kb-db:

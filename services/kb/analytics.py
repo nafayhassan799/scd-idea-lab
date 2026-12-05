@@ -1,0 +1,93 @@
+"""Bounded canonical source-membership export for M7."""
+
+import json
+
+from psycopg.rows import DictRow
+
+from contracts.trends import (
+    AnalyticsManifest,
+    AnalyticsPage,
+    AnalyticsQuery,
+    AnalyticsRecord,
+    AnalyticsState,
+    SourceCoverage,
+)
+from services.kb.database import connect, revision
+
+
+class RevisionConflict(Exception):
+    """The caller must restart its export on the new index revision."""
+
+
+PAGE = """
+WITH selected AS (
+    SELECT r.* FROM source_record r
+    WHERE r.id > %s
+    ORDER BY r.id
+    LIMIT %s
+)
+SELECT r.card_id, r.id AS record_id, r.platform AS source, r.name,
+    r.article->>'summary' AS summary, r.tags, r.url, r.independent_id AS independent_source_id,
+    r.published_at, r.updated_at, r.fetched_at,
+    ck.embedding, coalesce(ck.evidence, '[]'::jsonb) AS evidence
+FROM selected r
+LEFT JOIN LATERAL (
+    SELECT avg(embedding)::text AS embedding,
+        jsonb_agg(jsonb_build_object(
+            'evidence_id', c.id, 'card_id', r.card_id, 'quote', c.quote, 'source', r.platform,
+            'url', r.url, 'independent_source_id', r.independent_id
+        ) ORDER BY c.id) AS evidence
+    FROM chunk c WHERE c.record_id = r.id
+) ck ON true
+ORDER BY r.id
+"""
+COVERAGE = """
+SELECT r.platform AS source, count(*) AS records,
+    CASE WHEN h.status='fresh' AND h.collected_at < now()-interval '1 day'
+         THEN 'stale' ELSE coalesce(h.status,'unknown') END AS status,
+    h.last_success, max(r.fetched_at) AS last_fetched,
+    min(r.published_at) AS first_publication, max(r.published_at) AS last_publication,
+    min(r.updated_at) AS first_update, max(r.updated_at) AS last_update
+FROM source_record r
+LEFT JOIN source_health h ON h.platform=r.platform
+GROUP BY r.platform,h.status,h.collected_at,h.last_success
+UNION ALL
+SELECT h.platform, 0,
+    CASE WHEN h.status='fresh' AND h.collected_at < now()-interval '1 day' THEN 'stale' ELSE h.status END,
+    h.last_success,NULL,NULL,NULL,NULL,NULL
+FROM source_health h WHERE NOT EXISTS (SELECT 1 FROM source_record r WHERE r.platform=h.platform)
+ORDER BY source
+"""
+
+
+def get_state(dsn: str | None, model: str) -> AnalyticsState:
+    with connect(dsn) as db:
+        return AnalyticsState(index_revision=revision(db, model), model_revision=model)
+
+
+def export_page(dsn: str | None, model: str, query: AnalyticsQuery) -> AnalyticsPage:
+    with connect(dsn) as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        current = revision(db, model)
+        if query.revision is not None and query.revision != current:
+            raise RevisionConflict
+        rows = db.execute(PAGE, (query.after or "", query.limit + 1)).fetchall()
+        manifest = None
+        if query.after is None:
+            counts = db.execute(
+                "SELECT count(*) AS records,count(DISTINCT card_id) AS cards FROM source_record",
+            ).fetchone()
+            assert counts is not None
+            coverage = [SourceCoverage.model_validate(row) for row in db.execute(COVERAGE)]
+            manifest = AnalyticsManifest(cards=counts["cards"], records=counts["records"], coverage=coverage)
+    records = [as_record(row) for row in rows[:query.limit]]
+    return AnalyticsPage(
+        index_revision=current, model_revision=model, manifest=manifest,
+        next_cursor=records[-1].record_id if len(rows) > query.limit else None, records=records,
+    )
+
+
+def as_record(row: DictRow) -> AnalyticsRecord:
+    return AnalyticsRecord.model_validate({
+        **row, "embedding": json.loads(row["embedding"]) if row["embedding"] is not None else None,
+    })

@@ -11,10 +11,12 @@ from redis import Redis
 
 from contracts.knowledge import SearchFilters, SearchRequest
 from contracts.scouting import PublicRecord, Scope
+from contracts.trends import AnalyticsPage, AnalyticsQuery
 from contracts.verdict import EvidenceItem
 from jobs.ingestion.evaluate import gate, score
 from jobs.ingestion.index import ingest, totals
 from jobs.ingestion.normalize import canonical_url, chunks, matches_query, normalize
+from services.kb.analytics import export_page
 from services.kb.database import connect, migrate
 from services.kb.embeddings import MiniLM
 from services.kb.main import create_app
@@ -204,6 +206,54 @@ class KnowledgeIntegrationTests(TestCase):
         ):
             self.assertFalse(self.index.query(SearchRequest(scope=SCOPE, query="garden", filters=filters))[1])
         self.assertFalse(self.index.query(SearchRequest(scope=SCOPE, query="the of and"))[1])
+
+    def test_existing_fingerprint_backfills_update_date_and_preserves_identity(self):
+        update = datetime(2026, 4, 1, tzinfo=UTC)
+        item = sample("npm", "budget-tool", published_at=None, updated_at=update)
+        first = ingest(DSN, self.model, [item], "legacy")
+        before = export_page(DSN, self.model.version, AnalyticsQuery()).records[0]
+        with connect(DSN) as db:
+            db.execute("ALTER TABLE source_record DROP COLUMN updated_at")
+        replay = ingest(DSN, self.model, [item], "legacy")
+        after = export_page(DSN, self.model.version, AnalyticsQuery()).records[0]
+        self.assertEqual(replay["backfilled_update_dates"], 1)
+        self.assertNotEqual(first["index_revision"], replay["index_revision"])
+        self.assertEqual(before, after)
+        self.assertEqual(after.updated_at, update)
+        self.assertIsNone(after.published_at)
+        self.assertEqual(ingest(DSN, self.model, [item], "legacy")["index_revision"], replay["index_revision"])
+
+    def test_private_paged_analytics_is_pinned_and_excludes_retired_aliases(self):
+        a = sample("github", "11")
+        b = sample("npm", "expense-tool", text=(
+            "Digitizes receipts for reimbursement requests and keeps images for company bookkeepers."
+        ))
+        ingest(DSN, self.model, [a, b], "separate")
+        merged = sample("hackernews", "42", link=str(a.url), related_urls=[str(a.url), str(b.url)])
+        ingest(DSN, self.model, [merged], "bridge")
+        api_token = "a" * 40
+        export_token = "e" * 40
+        auth = {"Authorization": f"Bearer {export_token}"}
+        with TestClient(create_app(self.index, token=api_token, analytics_token=export_token)) as api:
+            self.assertEqual(api.get("/analytics/records", headers={"Authorization": f"Bearer {api_token}"}).status_code, 401)
+            self.assertEqual(api.get("/analytics/records", params={"limit": 81}, headers=auth).status_code, 422)
+            response = api.get("/analytics/records", params={"limit": 2}, headers=auth)
+            self.assertEqual(response.status_code, 200, response.text)
+            page = AnalyticsPage.model_validate(response.json())
+            self.assertEqual(page.manifest.cards, 1)
+            self.assertEqual(page.manifest.records, 3)
+            self.assertEqual(len(page.records[0].embedding), 384)
+            self.assertEqual({item.card_id for item in page.records}, {normalize(a).card.id})
+            self.assertEqual(api.get("/analytics/records", params={"after": page.next_cursor}, headers=auth).status_code, 422)
+            params = {"after": page.next_cursor, "revision": page.index_revision}
+            next_page = AnalyticsPage.model_validate(api.get("/analytics/records", params=params, headers=auth).json())
+            self.assertEqual(len(next_page.records), 1)
+            self.assertIsNone(next_page.manifest)
+            first_id = page.records[0].evidence[0].evidence_id
+            citation = api.get(f"/evidence/{first_id}", headers={"Authorization": f"Bearer {api_token}"})
+            self.assertEqual(citation.json()["evidence"], page.records[0].evidence[0].model_dump(mode="json"))
+            ingest(DSN, self.model, [sample("github", "99")], "new")
+            self.assertEqual(api.get("/analytics/records", params=params, headers=auth).status_code, 409)
 
     @skipUnless(REDIS, "Requires the isolated test Redis instance")
     def test_api_cache_hits_ttl_and_index_invalidation(self):

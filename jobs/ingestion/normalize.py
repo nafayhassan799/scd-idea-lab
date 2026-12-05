@@ -3,6 +3,7 @@
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from difflib import SequenceMatcher
 from urllib.parse import unquote, urlsplit
 
@@ -86,6 +87,7 @@ class Normalized:
     statement: str
     origin: str | None
     fingerprint: str
+    updated_at: datetime | None
 
 
 def normalize(record: PublicRecord) -> Normalized | None:
@@ -146,7 +148,7 @@ def normalize(record: PublicRecord) -> Normalized | None:
     identity = card.model_dump_json(exclude={"fetched_at"})
     fingerprint = stable_id("record", f"{identity}\n{links}\n{record.updated_at}")
     name_key = "".join(words(name.rsplit("/", 1)[-1]))
-    return Normalized(record.record_id, card, links, name_key, statement, origin, fingerprint)
+    return Normalized(record.record_id, card, links, name_key, statement, origin, fingerprint, record.updated_at)
 
 
 def chunks(record: Normalized) -> list[tuple[str, str]]:

@@ -11,12 +11,14 @@ from typing import Annotated, Any
 from uuid import uuid4
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import TypeAdapter, ValidationError
 from redis import Redis
 from redis.exceptions import RedisError
 
 from contracts.knowledge import IdeaCard, SearchHit, SearchRequest, SearchResponse
+from contracts.trends import AnalyticsPage, AnalyticsQuery, AnalyticsState
+from services.kb.analytics import RevisionConflict, export_page, get_state
 from services.kb.database import migrate
 from services.kb.embeddings import MiniLM
 from services.kb.search import RETRIEVAL_VERSION, SearchIndex, cache_key
@@ -34,9 +36,10 @@ HitList = TypeAdapter(list[SearchHit])
 
 def create_app(
     index: SearchIndex | None = None, *, cache: Redis | None = None,
-    token: str | None = None, ttl: int | None = None,
+    token: str | None = None, ttl: int | None = None, analytics_token: str | None = None,
 ) -> FastAPI:
     expected = token if token is not None else os.getenv("KB_API_TOKEN", "")
+    export_token = analytics_token if analytics_token is not None else os.getenv("KB_ANALYTICS_TOKEN", "")
     cache_ttl = ttl if ttl is not None else int(os.getenv("KB_CACHE_TTL", "300"))
     if cache_ttl < 1:
         raise ValueError("KB_CACHE_TTL must be positive.")
@@ -67,6 +70,27 @@ def create_app(
 
     def authenticate(credentials: Annotated[Credential, Depends(bearer)]) -> None:
         authorize(expected, credentials)
+
+    def authenticate_export(credentials: Annotated[Credential, Depends(bearer)]) -> None:
+        authorize(export_token, credentials)
+
+    @app.get("/analytics/state", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate_export)])
+    def analytics_state() -> AnalyticsState:
+        runtime: SearchIndex = app.state.index
+        try:
+            return get_state(runtime.dsn, runtime.embedder.version)
+        except (psycopg.Error, ValueError) as exc:
+            raise SourceFailure("not_ready") from exc
+
+    @app.get("/analytics/records", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate_export)])
+    def analytics_records(query: Annotated[AnalyticsQuery, Query()]) -> AnalyticsPage:
+        runtime: SearchIndex = app.state.index
+        try:
+            return export_page(runtime.dsn, runtime.embedder.version, query)
+        except RevisionConflict as exc:
+            raise HTTPException(409, "Index changed. Restart the analytics export.") from exc
+        except (psycopg.Error, ValueError) as exc:
+            raise SourceFailure("not_ready") from exc
 
     @app.get("/health")
     def health() -> dict[str, str]:
