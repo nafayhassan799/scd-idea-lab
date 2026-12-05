@@ -502,3 +502,6 @@ The diagnostic M10 image was scanned and deployed manually after delivery build 
 
 
 Issue #18 source-layer groundwork is on `feat/irtaza-evidence-coverage` at `a95076d`; its fail-closed allow-list and budget tests pass, but it is not wired to M3, M6, M7 or live collection. Docker's existing C: disk file measured 49.18 GiB while D: had 22.60 GiB free; the source workspace remains on D:. See the progress log.
+
+
+The separate issue #18 branch is now `d50e7a8`, also included in the dedicated integration branch at `449a53c`. Synthetic tests cover separate discussion storage, product counts, replay, citation resolution and reviewed origin grouping. It is not deployed or connected to M3, M7 or real collection; complete those before closing the issue.
