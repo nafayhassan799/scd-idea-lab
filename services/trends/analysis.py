@@ -53,6 +53,7 @@ def build(
     signals = build_groups(cards, vectors)
     snapshot = Snapshot(
         index_revision=state.index_revision, model_revision=state.model_revision, analysis_id="",
+        coverage_revision=state.coverage_revision,
         analysis_version=ANALYSIS_VERSION, taxonomy_version=TAXONOMY_VERSION, analyzed_at=datetime.now(UTC),
         as_of=as_of, settings=settings, manifest=manifest, cards=cards, niches=niches,
         signals=signals, elapsed_ms=round((time.monotonic() - started) * 1000),

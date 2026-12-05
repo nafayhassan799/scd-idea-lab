@@ -129,6 +129,8 @@ def create_app(
             raise SourceFailure("not_ready") from exc
         if state.index_revision != snapshot.index_revision or state.model_revision != snapshot.model_revision:
             raise HTTPException(409, "Knowledge revision changed. Refresh trends before use.")
+        if state.coverage_revision != snapshot.coverage_revision:
+            raise HTTPException(409, "Source coverage changed. Refresh trends before use.")
         return snapshot
 
     def view(query: TrendsQuery) -> View:

@@ -21,7 +21,7 @@ def main() -> None:
     url = os.getenv("TRENDS_URL", "http://127.0.0.1:8000")
     target = urlsplit(url)
     if (
-        target.scheme != "http" or target.hostname not in {"trends", "127.0.0.1"}
+        target.scheme != "http" or target.hostname not in {"trends", "trends-refresh", "127.0.0.1"}
         or target.username is not None or target.password is not None
         or target.path not in {"", "/"} or target.query or target.fragment
     ):

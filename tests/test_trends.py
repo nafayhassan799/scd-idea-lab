@@ -228,6 +228,8 @@ class TrendsApiTests(TestCase):
         self.path = Path(self.directory.name) / "current.json"
         self.fixture = finance_fixture()
         self.revision = STATE
+        self.coverage_status = "fresh"
+        self.coverage_revision = "a" * 64
         self.continuations = []
         self.conflict_once = False
         self.upstream = AnalyticsClient("http://kb:8000", "b" * 40, httpx2.MockTransport(self.handle))
@@ -235,7 +237,9 @@ class TrendsApiTests(TestCase):
 
     def handle(self, request):
         if request.url.path == "/analytics/state":
-            state = AnalyticsState(index_revision=self.revision, model_revision="fixtures")
+            state = AnalyticsState(
+                index_revision=self.revision, model_revision="fixtures", coverage_revision=self.coverage_revision,
+            )
             return httpx2.Response(200, json=state.model_dump(mode="json"))
         params = request.url.params
         first = "after" not in params
@@ -246,8 +250,10 @@ class TrendsApiTests(TestCase):
                 self.revision = NEXT
                 return httpx2.Response(409)
         page = AnalyticsPage(
-            index_revision=self.revision, model_revision="fixtures",
-            manifest=AnalyticsManifest(cards=len(self.fixture), records=len(self.fixture), coverage=[coverage()])
+            index_revision=self.revision, model_revision="fixtures", coverage_revision=self.coverage_revision,
+            manifest=AnalyticsManifest(
+                cards=len(self.fixture), records=len(self.fixture), coverage=[coverage(status=self.coverage_status)],
+            )
             if first else None,
             records=self.fixture[:3] if first else self.fixture[3:],
             next_cursor=self.fixture[2].record_id if first else None,
@@ -298,9 +304,22 @@ class TrendsApiTests(TestCase):
         with self.assertRaises(UpstreamUnavailable):
             self.upstream.snapshot(4, time.monotonic() + 5)
         fixture = self.fixture
-        state = AnalyticsState(index_revision=STATE, model_revision="fixtures")
+        state = AnalyticsState(index_revision=STATE, model_revision="fixtures", coverage_revision="a" * 64)
         manifest = AnalyticsManifest(cards=len(fixture), records=len(fixture), coverage=[coverage()])
         a = build(state, manifest, fixture, AS_OF, Settings(), time.monotonic())
         b = build(state, manifest, list(reversed(fixture)), AS_OF, Settings(), time.monotonic())
         self.assertEqual(a.analysis_id, b.analysis_id)
         self.assertEqual(a.niches, b.niches)
+
+    def test_source_outage_invalidates_snapshot_without_reindexing(self):
+        with self.app() as api:
+            first = api.post("/refresh", json=BODY, headers=REFRESH).json()
+            self.coverage_status = "unavailable"
+            self.coverage_revision = "b" * 64
+            self.assertEqual(api.get("/ready").status_code, 503)
+            self.assertEqual(api.get("/niches", headers=AUTH).status_code, 409)
+            updated = api.post("/refresh", json=BODY, headers=REFRESH).json()
+            self.assertEqual(updated["index_revision"], first["index_revision"])
+            self.assertNotEqual(updated["analysis_id"], first["analysis_id"])
+            self.assertEqual(api.get("/metrics", headers=AUTH).json()["coverage"][0]["status"], "unavailable")
+            self.assertEqual(api.get("/ready").status_code, 200)

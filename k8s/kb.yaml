@@ -54,3 +54,9 @@ spec:
                 secretKeyRef:
                   name: kb-api-credentials
                   key: token
+            - name: KB_ANALYTICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kb-analytics-credentials
+                  key: token
+                  optional: true

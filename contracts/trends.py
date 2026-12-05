@@ -9,6 +9,7 @@ from contracts.scouting import Correlated, ScopeId, Source, StepId, Versioned
 from contracts.verdict import Contract, EvidenceItem
 
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9-]{36}:[0-9]{1,20}$")]
+CoverageRevision = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 RecordCursor = Annotated[str, Field(min_length=1, max_length=260)]
 Health = Literal["fresh", "stale", "unavailable", "unknown"]
 Classification = Literal["rising", "flat", "saturated", "insufficient_evidence"]
@@ -33,6 +34,7 @@ class AnalyticsQuery(Contract):
 class AnalyticsState(Versioned):
     index_revision: Revision
     model_revision: str
+    coverage_revision: CoverageRevision
 
 
 class SourceCoverage(Contract):
