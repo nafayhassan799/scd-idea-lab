@@ -77,7 +77,7 @@ pipeline {
                     export KB_EVAL_DATABASE_URL="postgresql://kb:fixture-only@idea-lab-p7-delivery-db-${BUILD_NUMBER}:5432/kb_eval"
                     .venv-ci/bin/python -m jobs.ingestion.evaluate --gate > ${RESULTS_DIR}/retrieval.json
                     if [ "$INJECT_FAILURE" = true ]; then
-                        .venv-ci/bin/python -c 'import json,os; p=json.load(open("data/evaluation/verdict-v1.json")); c=next(x for x in p["cases"] if x["partition"]=="final" and x["fixture_verdict"]=="GO"); c["fixture_verdict"]="NO_GO"; json.dump(p,open(os.environ["RESULTS_DIR"]+"/false-go.json","w"))'
+                        .venv-ci/bin/python -c 'import json,os; p=json.load(open("data/evaluation/verdict-v1.json")); c=next(x for x in p["cases"] if x["partition"]=="final" and x["fixture_verdict"]=="GO"); c["fixture_verdict"]="NO-GO"; json.dump(p,open(os.environ["RESULTS_DIR"]+"/false-go.json","w"))'
                         .venv-ci/bin/python -m jobs.evaluation fixture --verdict-fixture ${RESULTS_DIR}/false-go.json --retrieval-report ${RESULTS_DIR}/retrieval.json --output ${RESULTS_DIR}/fixture --run-id "jenkins-delivery-${BUILD_NUMBER}"
                     else
                         .venv-ci/bin/python -m jobs.evaluation fixture --retrieval-report ${RESULTS_DIR}/retrieval.json --output ${RESULTS_DIR}/fixture --run-id "jenkins-delivery-${BUILD_NUMBER}"
