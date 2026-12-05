@@ -1,0 +1,77 @@
+﻿"""Opt-in synthetic PostgreSQL regression for separate discussion evidence."""
+
+import os
+from datetime import UTC, datetime
+from unittest import TestCase, skipUnless
+from uuid import uuid4
+
+from contracts.knowledge import SearchRequest
+from contracts.scouting import Scope
+from jobs.ingestion.discussion_index import index_discussions
+from jobs.ingestion.index import ingest
+from jobs.ingestion.normalize import normalize
+from services.kb.database import connect
+from services.kb.search import SearchIndex
+from services.tools.discussions import github_issue, hn_comment
+from tests.test_knowledge import sample
+
+DSN = os.getenv("KB_DISCUSSION_TEST_DSN", "")
+NOW = datetime(2026, 12, 5, tzinfo=UTC)
+
+
+class FixtureEmbedder:
+    version = "discussion-fixture-v1"
+
+    def encode(self, texts):
+        return [[1.0] + [0.0] * 383 for _ in texts]
+
+
+@skipUnless(DSN, "Requires the separate p7_discussion_test PostgreSQL database")
+class DiscussionIndexTests(TestCase):
+    def test_index_replay_retrieval_and_mirrors_do_not_inflate_product_counts(self):
+        with connect(DSN) as db:
+            if db.execute("SELECT current_database() AS name").fetchone()["name"] != "p7_discussion_test":
+                raise ValueError("This regression requires the separate synthetic test database.")
+        suffix = uuid4().hex[:12]
+        native = str(int(uuid4().int % (10**10)) + 1)
+        quote = "quasarplanning recurring calendars unexpectedly change time zones for remote teams."
+        product = sample("github", native, title="fixtures/product-" + suffix, text=quote)
+        embedder = FixtureEmbedder()
+        ingest(DSN, embedder, [product], "discussion-fixture-" + suffix)
+        normalized = normalize(product)
+        assert normalized is not None
+        card_id = normalized.card.id
+        repo = "fixtures/project-" + suffix
+        issue = github_issue({"number": 17, "html_url": f"https://github.com/{repo}/issues/17",
+                              "title": "Calendar issue", "body": quote,
+                              "created_at": "2026-01-01T00:00:00Z"}, repo, 17, "planning", NOW)
+        comment_id = int(uuid4().int % (10**10)) + 1
+        comment = hn_comment({"id": comment_id, "parent": 1, "type": "comment", "text": quote,
+                              "time": 1767225600}, comment_id, "planning", NOW)
+        assert issue and comment
+        with connect(DSN) as db:
+            before = db.execute("SELECT (SELECT count(*) FROM card) AS cards, "
+                                "(SELECT count(*) FROM source_record) AS sources").fetchone()
+        state, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)])
+        self.assertEqual(count, 2)
+        replay, count = index_discussions(DSN, embedder, [(issue, card_id), (comment, card_id)])
+        self.assertEqual((replay, count), (state, 0))
+        with connect(DSN) as db:
+            after = db.execute("SELECT (SELECT count(*) FROM card) AS cards, "
+                               "(SELECT count(*) FROM source_record) AS sources").fetchone()
+            rows = db.execute("SELECT id,independent_id FROM discussion_evidence WHERE record_id=ANY(%s)",
+                              ([issue.record_id, comment.record_id],)).fetchall()
+            product_origin = db.execute("SELECT independent_id FROM source_record WHERE id=%s",
+                                        (product.record_id,)).fetchone()
+        self.assertEqual(before, after)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["independent_id"], rows[1]["independent_id"])
+        self.assertEqual(rows[0]["independent_id"], product_origin["independent_id"])
+        index = SearchIndex(DSN, embedder)
+        _, hits = index.query(SearchRequest(scope=Scope(kind="job", id="discussion-test"),
+                                           query="quasarplanning", mode="keyword", limit=10))
+        ours = [hit for hit in hits if hit.evidence.card_id == card_id]
+        self.assertEqual(len(ours), 1)
+        self.assertIsNotNone(index.evidence(rows[0]["id"]))
+        with self.assertRaises(ValueError):
+            index_discussions(DSN, embedder, [(issue, "missing-family")])

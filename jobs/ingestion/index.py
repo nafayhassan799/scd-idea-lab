@@ -33,6 +33,7 @@ def merge_cards(db: Connection, cards: set[str], seed: str) -> tuple[str, int]:
     winner, *others = [row["id"] for row in ordered]
     if others:
         db.execute("UPDATE source_record SET card_id=%s WHERE card_id=ANY(%s)", (winner, others))
+        db.execute("UPDATE discussion_evidence SET card_id=%s WHERE card_id=ANY(%s)", (winner, others))
         db.execute("UPDATE card_alias SET current_id=%s WHERE current_id=ANY(%s)", (winner, others))
         with db.cursor() as cursor:
             cursor.executemany(
@@ -64,6 +65,10 @@ def identify(
     records = candidates(db, record)
     product_ids = {previous["card_id"]} if previous else set()
     groups: set[str] = set()
+    discussions = db.execute(
+        "SELECT independent_id FROM discussion_evidence WHERE statement=%s", (record.statement,),
+    ).fetchall()
+    groups.update(row["independent_id"] for row in discussions)
     for other in records:
         same_statement = record.statement == other["statement"]
         close = similar(record.card.text, other["text"])
@@ -83,6 +88,10 @@ def identify(
     if len(groups) > 1:
         db.execute(
             "UPDATE source_record SET independent_id=%s WHERE independent_id=ANY(%s)",
+            (independent_id, list(groups - {independent_id})),
+        )
+        db.execute(
+            "UPDATE discussion_evidence SET independent_id=%s WHERE independent_id=ANY(%s)",
             (independent_id, list(groups - {independent_id})),
         )
     return card_id, independent_id, created
