@@ -71,7 +71,7 @@ pipeline {
                       --baseline data/evaluation/drift-baseline-v1.json \
                       --current data/evaluation/drift-shift-v1.json \
                       --output ${RESULTS_DIR}/controlled-drift --run-id "jenkins-drift-${BUILD_NUMBER}"
-                    printf '%s\\n' 'Live drift: pending until a live cluster corpus and authorized analytics endpoint are available.' > ${RESULTS_DIR}/live-drift-pending.txt
+                    printf '%s\\n' 'An independent human-reviewed baseline and academic references remain pending.' > ${RESULTS_DIR}/live-drift-pending.txt
                 '''
             }
         }
@@ -80,11 +80,28 @@ pipeline {
                 sh '''
                     set -eu
                     export EVAL_JOB="evaluation-jenkins-${BUILD_NUMBER}"
-                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]="registry:5000/idea-lab/evaluation@sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74"; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/job.yaml","w"))'
+                    export EVAL_IMAGE=$(kubectl --context idea-lab-p7 -n idea-validator get configmap phase7-delivery-images -o jsonpath='{.data.evaluation}')
+                    case "$EVAL_IMAGE" in registry:5000/idea-lab/evaluation@sha256:*) ;; *) echo 'Missing verified delivery image digest'; exit 1;; esac
+                    printf '%s\\n' "$EVAL_IMAGE" > "${RESULTS_DIR}/evaluation-image.txt"
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]=os.environ["EVAL_IMAGE"]; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/job.yaml","w"))'
                     kubectl --context idea-lab-p7 -n idea-validator apply -f ${RESULTS_DIR}/job.yaml
                     kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
                     kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > ${RESULTS_DIR}/kubernetes-job.log
                     kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > ${RESULTS_DIR}/kubernetes-pod.json
+                '''
+            }
+        }
+        stage('Live corpus capture') {
+            steps {
+                sh '''
+                    set -eu
+                    export EVAL_JOB="evaluation-live-jenkins-${BUILD_NUMBER}"
+                    export EVAL_IMAGE=$(cat "${RESULTS_DIR}/evaluation-image.txt")
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/post-ingestion.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; s=p["spec"]["template"]["spec"]; c=s["containers"][0]; c["image"]=os.environ["EVAL_IMAGE"]; c["args"]=["capture","--run-id",os.environ["EVAL_JOB"],"--output","/reports/"+os.environ["EVAL_JOB"]]; c["volumeMounts"]=[v for v in c["volumeMounts"] if v["name"]!="references"]; s["volumes"]=[v for v in s["volumes"] if v["name"]!="references"]; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/live-job.yaml","w"))'
+                    kubectl --context idea-lab-p7 -n idea-validator apply -f "${RESULTS_DIR}/live-job.yaml"
+                    kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
+                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > "${RESULTS_DIR}/live-job.log"
+                    kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > "${RESULTS_DIR}/live-pod.json"
                 '''
             }
         }
