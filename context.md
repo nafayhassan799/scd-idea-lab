@@ -505,3 +505,6 @@ Issue #18 source-layer groundwork is on `feat/irtaza-evidence-coverage` at `a950
 
 
 The separate issue #18 branch is now `d50e7a8`, also included in the dedicated integration branch at `449a53c`. Synthetic tests cover separate discussion storage, product counts, replay, citation resolution and reviewed origin grouping. It is not deployed or connected to M3, M7 or real collection; complete those before closing the issue.
+
+
+The integration branch reached `a843465` with synthetic M7 discussion date and origin tests. No live discussion evidence has been collected, and M3 approval integration, reviewed production origin mappings and M11 cohort verification remain pending.
