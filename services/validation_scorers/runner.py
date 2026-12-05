@@ -61,7 +61,9 @@ def basis(worker: Worker, request: ValidationRequest, evidence: Observation, as_
 
 
 def can_reuse(previous: WorkerResult, replacement: WorkerResult) -> bool:
-    return previous.status == replacement.status == "completed" and (
+    return previous.status == replacement.status == "completed" and all(
+        item.status == "scored" for item in previous.scores
+    ) and (
         previous.worker, previous.basis
     ) == (replacement.worker, replacement.basis)
 
@@ -130,24 +132,42 @@ class Runner:
             return unavailable("unavailable", "The knowledge base could not verify evidence.")
         if previous is not None and (
             previous.status == "completed" and previous.worker == worker and previous.basis == fingerprint
+            and all(item.status == "scored" for item in previous.scores)
         ):
             return previous
+        completed: list[DimensionResult] = []
+        outcome: Assessment | None = None
+
+        def partial(status: str, detail: str) -> WorkerResult:
+            if not completed or outcome is None:
+                return unavailable(status, detail)
+            remaining = WORKER_DIMENSIONS[worker][len(completed):]
+            return WorkerResult(
+                worker=worker, basis=fingerprint, status="completed", latency_ms=elapsed(),
+                scores=[*completed, *[Abstention(status="abstained", dimension=dimension, reason=detail,
+                                                  rubric_version=RUBRIC_VERSION) for dimension in remaining]],
+                effort=outcome.effort, blockers=outcome.blockers, duplicates=outcome.duplicates,
+            )
+
         try:
             async with asyncio.timeout(self.timeout):
                 outcome = await asyncio.to_thread(self.workers[worker], request, data.hits, as_of)
-                scores = [await score(plan, request, data, self.backend, as_of) for plan in outcome.plans]
                 facts = ([outcome.effort] if outcome.effort is not None else []) + outcome.blockers + outcome.duplicates
                 verified = {item.evidence.evidence_id for item in data.hits}
                 if any(not set(item.evidence_ids) <= verified for item in facts):
                     raise ValueError("Worker returned unverified gate facts.")
+                if tuple(plan.dimension for plan in outcome.plans) != WORKER_DIMENSIONS[worker]:
+                    raise ValueError("Worker returned unexpected scoring dimensions.")
+                for plan in outcome.plans:
+                    completed.append(await score(plan, request, data, self.backend, as_of))
                 return WorkerResult(
-                    worker=worker, basis=fingerprint, status="completed", latency_ms=elapsed(), scores=scores,
+                    worker=worker, basis=fingerprint, status="completed", latency_ms=elapsed(), scores=completed,
                     effort=outcome.effort, blockers=outcome.blockers, duplicates=outcome.duplicates,
                 )
         except TimeoutError:
-            return unavailable("timeout", "The scoring worker exceeded its deadline.")
+            return partial("timeout", "The scoring worker exceeded its deadline.")
         except Exception:  # noqa: BLE001 - this boundary isolates independently failing workers.
-            return unavailable("unavailable", "The scoring worker did not return a valid result.")
+            return partial("unavailable", "The scoring worker did not return a valid result.")
 
     async def run(self, request: ValidationRequest, data: Observation, as_of: date | None = None,
                   previous: list[WorkerResult] | None = None) -> list[WorkerResult]:
