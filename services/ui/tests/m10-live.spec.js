@@ -35,6 +35,7 @@ test('live browser path produces an attributable M10 score', async ({ page }) =>
     scores: result.scores.map(({ dimension, status, model }) => ({ dimension, status, model })) };
   console.log('M10_BROWSER_RESULT', JSON.stringify(summary));
   expect(summary.evidence).toBeGreaterThan(0);
+  const expectedModel = process.env.SCD_M10_EXPECTED_MODEL || 'qwen2.5-1.5b-m10-merged-63f44df27a93e5dc';
   expect(summary.scores.filter((score) => score.status === 'scored' &&
-    score.model === 'qwen2.5-1.5b-m10-merged-63f44df27a93e5dc').length).toBeGreaterThan(0);
+    score.model === expectedModel).length).toBeGreaterThan(0);
 });
