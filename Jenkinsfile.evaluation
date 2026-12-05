@@ -25,6 +25,7 @@ pipeline {
         stage('Environment') {
             steps {
                 sh '''
+                    set +x
                     set -eu
                     python --version
                     python -m pip check
