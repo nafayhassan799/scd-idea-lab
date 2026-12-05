@@ -13,13 +13,13 @@ from services.tools.sources import clean, timestamp
 REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}")
 
 
-def independent_id(quote: str) -> str:
-    # Exact mirrored text receives one conservative independence identity across platforms.
-    normalized = " ".join(quote.casefold().split())
-    return "discussion_" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+def independent_id(reviewed_origin: str) -> str:
+    # Origin labels are non-personal aliases assigned during allow-list review.
+    return "discussion_" + hashlib.sha256(reviewed_origin.encode("utf-8")).hexdigest()
 
 
-def github_issue(body: Any, repo: str, number: int, topic: str, fetched_at: datetime) -> DiscussionEvidence | None:
+def github_issue(body: Any, repo: str, number: int, topic: str, fetched_at: datetime,
+                 reviewed_origin: str) -> DiscussionEvidence | None:
     if (
         not REPOSITORY.fullmatch(repo) or repo.split("/")[1] in {".", ".."}
         or type(number) is not int or number <= 0 or not isinstance(body, dict)
@@ -37,12 +37,14 @@ def github_issue(body: Any, repo: str, number: int, topic: str, fetched_at: date
     native = f"{repo.lower()}#{number}"
     return DiscussionEvidence(
         kind="github_issue", source="github", native_id=native, record_id="github:issue:" + native,
-        url=HttpUrl(expected), topic=topic, title=title, quote=quote, independent_source_id=independent_id(quote),
+        url=HttpUrl(expected), topic=topic, title=title, quote=quote, reviewed_origin=reviewed_origin,
+        independent_source_id=independent_id(reviewed_origin),
         published_at=published, updated_at=updated, fetched_at=fetched_at,
     )
 
 
-def hn_comment(body: Any, item_id: int, topic: str, fetched_at: datetime) -> DiscussionEvidence | None:
+def hn_comment(body: Any, item_id: int, topic: str, fetched_at: datetime,
+               reviewed_origin: str) -> DiscussionEvidence | None:
     if (
         type(item_id) is not int or item_id <= 0 or not isinstance(body, dict) or body.get("id") != item_id
         or body.get("type") != "comment" or body.get("deleted") or body.get("dead")
@@ -57,5 +59,6 @@ def hn_comment(body: Any, item_id: int, topic: str, fetched_at: datetime) -> Dis
         kind="hackernews_comment", source="hackernews", native_id=str(item_id),
         record_id=f"hackernews:comment:{item_id}", url=HttpUrl(f"https://news.ycombinator.com/item?id={item_id}"),
         topic=topic, title=f"Hacker News comment {item_id}", quote=quote,
-        independent_source_id=independent_id(quote), published_at=published, updated_at=None, fetched_at=fetched_at,
+        reviewed_origin=reviewed_origin, independent_source_id=independent_id(reviewed_origin),
+        published_at=published, updated_at=None, fetched_at=fetched_at,
     )

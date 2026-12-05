@@ -203,7 +203,7 @@ def route(request: FetchRequest) -> tuple[Source, str]:
             return "npm", f"/-/v1/search?{params}"
 
 
-def normalize(request: FetchRequest, body: object, now: datetime) -> SourceBatch:
+def normalize(request: FetchRequest, body: object, now: datetime, *, reviewed_origin: str | None = None) -> SourceBatch:
     source, _ = route(request)
     if request.operation == "hn_show":
         if not isinstance(body, list) or any(type(i) is not int or not 0 < i < 2**53 for i in body):
@@ -221,12 +221,16 @@ def normalize(request: FetchRequest, body: object, now: datetime) -> SourceBatch
         # Discussion observations are never passed to the product-record indexer.
         from services.tools.discussions import github_issue
 
-        discussion = github_issue(body, request.repository, request.number, request.topic, now)
+        if reviewed_origin is None:
+            raise SourceFailure("destination_denied")
+        discussion = github_issue(body, request.repository, request.number, request.topic, now, reviewed_origin)
         return SourceBatch(source=source, fetched_at=now, discussions=[discussion] if discussion else [])
     if request.operation == "hn_comment":
         from services.tools.discussions import hn_comment
 
-        comment = hn_comment(body, request.item_id, request.topic, now)
+        if reviewed_origin is None:
+            raise SourceFailure("destination_denied")
+        comment = hn_comment(body, request.item_id, request.topic, now, reviewed_origin)
         return SourceBatch(source=source, fetched_at=now, discussions=[comment] if comment else [])
     key = "items" if request.operation == "github_search" else "objects"
     if not isinstance(body, dict) or not isinstance(body.get(key), list):
