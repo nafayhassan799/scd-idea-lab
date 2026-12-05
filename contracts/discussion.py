@@ -17,6 +17,7 @@ class DiscussionEvidence(Contract):
     topic: str = Field(min_length=1, max_length=80, pattern=r"^[a-z0-9][a-z0-9_-]*$")
     title: str = Field(min_length=1, max_length=300)
     quote: str = Field(min_length=1, max_length=4000)
+    reviewed_origin: str = Field(min_length=1, max_length=80, pattern=r"^[a-z0-9][a-z0-9_-]*$")
     independent_source_id: str = Field(pattern=r"^discussion_[a-f0-9]{64}$")
     published_at: AwareDatetime
     updated_at: AwareDatetime | None = None

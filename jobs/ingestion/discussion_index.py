@@ -16,7 +16,8 @@ from services.tools.sources import clean
 def validate(item: DiscussionEvidence) -> None:
     title, bad_title = clean(item.title, 300)
     quote, bad_quote = clean(item.quote, 4000)
-    if bad_title or bad_quote or title != item.title or quote != item.quote or independent_id(quote) != item.independent_source_id:
+    if (bad_title or bad_quote or title != item.title or quote != item.quote
+            or independent_id(item.reviewed_origin) != item.independent_source_id):
         raise ValueError("Discussion text or independence identity failed validation.")
     url = urlsplit(str(item.url))
     if item.kind == "github_issue":
