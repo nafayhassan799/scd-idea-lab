@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
-from pydantic import ValidationError
+from pydantic import HttpUrl, ValidationError
 
 from contracts.scouting import FetchRequest, PublicRecord, Source, SourceBatch
 from services.source_api import SourceFailure
@@ -98,7 +98,7 @@ def related_url(value: object) -> str | None:
         try:
             ipaddress.ip_address(host)
         except ValueError:
-            return urlunsplit(("https", host, url.path, "", ""))
+            return str(HttpUrl(urlunsplit(("https", host, url.path, "", ""))))
     except ValueError:
         pass
     return None

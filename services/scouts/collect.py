@@ -50,12 +50,13 @@ class Scouts:
 
     def _source(self, request: ScoutRequest, source: Source, parent: str) -> ScoutSource:
         started = time.monotonic()
+        deadline = started + SCOUT_SECONDS
         step_id = uuid4().hex
         limit = request.limit_per_source
         tier: Tier = "deep" if limit > 5 or (source == "npm" and request.npm_offset > 0) else "standard"
 
         def fetch(operation: FetchRequest) -> FetchResponse:
-            remaining = started + SCOUT_SECONDS - time.monotonic()
+            remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise SourceFailure("source_timeout")
             result = self.tools.fetch(operation, min(TOOL_SECONDS, remaining))
@@ -65,7 +66,7 @@ class Scouts:
 
         try:
             if source == "hackernews":
-                result = self._hackernews(request, tier, step_id, fetch)
+                result = self._hackernews(request, tier, step_id, deadline, fetch)
             else:
                 search: FetchRequest
                 if source == "github":
@@ -97,7 +98,7 @@ class Scouts:
 
     @staticmethod
     def _hackernews(
-        request: ScoutRequest, tier: Tier, step_id: str,
+        request: ScoutRequest, tier: Tier, step_id: str, deadline: float,
         fetch: Callable[[FetchRequest], FetchResponse],
     ) -> ScoutSource:
         feed = fetch(HackerNewsFeed(
@@ -117,7 +118,7 @@ class Scouts:
                 ))
             except SourceFailure as exc:
                 errors.append(exc.error)
-                if exc.error.code in STOP_ERRORS or exc.error.code == "source_timeout":
+                if exc.error.code in STOP_ERRORS or time.monotonic() >= deadline:
                     break
                 continue
             observed += 1

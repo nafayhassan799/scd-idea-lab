@@ -11,8 +11,9 @@ from unittest.mock import patch
 import httpx2
 from fastapi.testclient import TestClient
 
-from contracts.scouting import FetchResponse, GitHubSearch, Scope
+from contracts.scouting import FetchResponse, GitHubSearch, Scope, ScoutRequest
 from services.scouts.client import ToolClient
+from services.scouts.collect import Scouts
 from services.scouts.main import create_app as create_scouts
 from services.source_api import SourceFailure
 from services.tools.fetcher import Fetcher
@@ -283,6 +284,33 @@ class SourceServiceTests(TestCase):
         self.assertTrue(record["sanitized"])
         self.assertNotIn("example@example.org", response.text)
         self.assertEqual(self.traces[-1].sanitized_count, 1)
+
+    def test_a_bad_hn_link_and_one_timed_out_item_preserve_other_records(self):
+        self.register()
+        self.upstream.replies["hacker-news.firebaseio.com"] = [
+            ROBOTS, upstream([231, 232]), SourceFailure("source_timeout"), SourceFailure("source_timeout"),
+            upstream({
+                "id": 232, "type": "story", "title": "Show HN: Surviving article", "time": 1796000000,
+                "url": "https://bad|host.example.org",
+            }),
+        ]
+
+        def route_to_m5(request):
+            reply = self.api.post(request.url.path, content=request.content, headers=request.headers)
+            return httpx2.Response(reply.status_code, content=reply.content)
+
+        client = ToolClient("http://tools:8000", FETCH_TOKEN)
+        client.http.close()
+        with httpx2.Client(
+            base_url="http://tools:8000", headers=FETCH_AUTH, transport=httpx2.MockTransport(route_to_m5),
+        ) as transport:
+            client.http = transport
+            request = ScoutRequest.model_validate({"scope": RUN, "sources": ["hackernews"], "limit_per_source": 2})
+            result = Scouts(client, trace=self.traces.append).collect(request).sources[0]
+        self.assertEqual(result.status, "fresh")
+        self.assertEqual([error.code for error in result.errors], ["source_timeout"])
+        self.assertEqual(result.records[0].record_id, "hackernews:232")
+        self.assertEqual(result.records[0].related_urls, [])
 
     def test_scouts_use_m5_auth_and_survive_empty_and_unavailable_sources(self):
         self.register()

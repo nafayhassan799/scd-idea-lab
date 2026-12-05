@@ -193,7 +193,10 @@ class Fetcher:
             fetched_at = self.clock()
             batch = normalize(request, body, datetime.fromtimestamp(fetched_at, UTC))
         except SourceFailure as exc:
-            if cached and exc.error.code in STALE_ERRORS and now - cached[1] < policy.ttl + policy.stale_for:
+            if (
+                cached and exc.error.code in STALE_ERRORS
+                and self.clock() - cached[1] < policy.ttl + policy.stale_for
+            ):
                 return FetchResponse(
                     **cached[0].model_dump(), scope=request.scope, step_id=step_id, status="stale",
                     cache_hit=True, warning=exc.error,
