@@ -156,6 +156,32 @@ class WorkerTests(TestCase):
 
 
 class RunnerTests(IsolatedAsyncioTestCase):
+    async def test_completed_dimension_survives_later_timeout_and_cancellation_propagates(self):
+        waiting = asyncio.Event()
+
+        class SlowSecond(DeterministicRubric):
+            async def score(self, task: RubricTask) -> BackendDecision:
+                if task.dimension is Dimension.DIFFERENTIATION:
+                    waiting.set()
+                    await asyncio.sleep(5)
+                return await super().score(task)
+
+        data = Observation(hits=corpus(), status="verified")
+        runner = Runner(SlowSecond(), timeout=0.10)
+        result = await runner.run_worker("competition", proposal(), data, AS_OF)
+        self.assertTrue(waiting.is_set())
+        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.scores[0].status, "scored")
+        self.assertEqual(result.scores[1].status, "abstained")
+        self.assertIn("deadline", result.scores[1].reason)
+
+        waiting.clear()
+        task = asyncio.create_task(Runner(SlowSecond(), timeout=5).run_worker("competition", proposal(), data, AS_OF))
+        await asyncio.wait_for(waiting.wait(), timeout=1)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+
     async def test_partial_failure_and_real_parallel_workers(self):
         started = set()
         together = asyncio.Event()
