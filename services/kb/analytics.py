@@ -32,7 +32,8 @@ WITH selected AS (
 SELECT r.card_id, r.id AS record_id, r.platform AS source, r.name,
     r.article->>'summary' AS summary, r.tags, r.url, r.independent_id AS independent_source_id,
     r.published_at, r.updated_at, r.fetched_at,
-    ck.embedding, coalesce(ck.evidence, '[]'::jsonb) AS evidence
+    ck.embedding, coalesce(ck.evidence, '[]'::jsonb) AS evidence,
+    coalesce(ds.discussions, '[]'::jsonb) AS discussions
 FROM selected r
 LEFT JOIN LATERAL (
     SELECT avg(embedding)::text AS embedding,
@@ -42,6 +43,16 @@ LEFT JOIN LATERAL (
         ) ORDER BY c.id) AS evidence
     FROM chunk c WHERE c.record_id = r.id
 ) ck ON true
+LEFT JOIN LATERAL (
+    SELECT jsonb_agg(jsonb_build_object(
+        'record_id', d.record_id, 'published_at', d.published_at, 'updated_at', d.updated_at,
+        'evidence', jsonb_build_object('evidence_id', d.id, 'card_id', d.card_id,
+            'quote', d.quote, 'source', d.platform, 'url', d.url, 'independent_source_id', d.independent_id)
+    ) ORDER BY d.id) AS discussions
+    FROM discussion_evidence d
+    WHERE d.card_id = r.card_id
+      AND r.id = (SELECT min(r2.id) FROM source_record r2 WHERE r2.card_id = r.card_id)
+) ds ON true
 ORDER BY r.id
 """
 SOURCE_HEALTH = """
