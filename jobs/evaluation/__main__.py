@@ -3,18 +3,19 @@
 import argparse
 import json
 import os
+import sqlite3
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import AwareDatetime, Field, JsonValue
+from pydantic import AwareDatetime, JsonValue
 
 from contracts.producer_trace import ProducerTrace
 from contracts.scouting import Scope, StepId
 from contracts.verdict import Contract
-from jobs.evaluation import behavior, drift, quality, retrieval, verdict
+from jobs.evaluation import behavior, drift, hosted, quality, retrieval, verdict
 from jobs.evaluation.publish import drift_summary, publish, read_input
 from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
@@ -95,17 +96,10 @@ def fixture(args: argparse.Namespace) -> tuple[list[Gate], dict]:
     return checks, results
 
 
-class HostedComparison(Contract):
-    model_id: str = Field(min_length=1)
-    examples: int = Field(strict=True, gt=0)
-    schema_and_citation_valid: int = Field(strict=True, gt=0)
-    tokens_measured_outputs: int = Field(strict=True, gt=0)
-    input_tokens_observed: int = Field(strict=True, gt=0)
-    output_tokens_observed: int = Field(strict=True, gt=0)
-    external_cost_usd: float = Field(strict=True, ge=0, allow_inf_nan=False)
-
-
-def read_scoring_report(report_path: Path, reviews_path: Path) -> tuple[dict, bool]:
+def read_scoring_report(
+    report_path: Path, reviews_path: Path,
+    hosted_ledger: Path | None = None, hosted_traces: Path | None = None,
+) -> tuple[dict, bool]:
     dataset = DATA / "v1"
     reviewed = load_reviews(check_split(dataset, "test"), reviews_path)
     expected_ids = [row.example_id for row in reviewed]
@@ -128,19 +122,16 @@ def read_scoring_report(report_path: Path, reviews_path: Path) -> tuple[dict, bo
         for name, result in models.items()
     ):
         raise ValueError("Scoring report must contain measured model results.")
-    if "hosted" not in models:
-        return report, False
-    hosted = models["hosted"]
-    if not isinstance(hosted, dict):
-        raise TypeError("Hosted scoring results must contain the observed comparison metrics.")
-    observed = HostedComparison.model_validate({key: hosted.get(key) for key in HostedComparison.model_fields})
-    if (
-        observed.examples != len(expected_ids)
-        or observed.schema_and_citation_valid > observed.examples
-        or observed.tokens_measured_outputs > observed.examples
-    ):
-        raise ValueError("Hosted scoring results must cover the same held-out cases with consistent counts.")
-    return report, True
+    if hosted_ledger is not None and hosted_traces is not None and "hosted" in models:
+        try:
+            verified = hosted.verify_hosted(report, dataset, reviews_path, hosted_ledger, hosted_traces)
+        except (OSError, ValueError, TypeError, KeyError, sqlite3.Error):
+            pass
+        else:
+            models["hosted"] = verified
+            return report, True
+    models.pop("hosted", None)
+    return report, False
 
 
 def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
@@ -149,7 +140,9 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
     sources = retrieval.read_submissions(args.retrieval_input)
     if len(sources) != 2:
         raise ValueError("Full evaluation requires both independent retrieval submissions.")
-    scoring, hosted_comparison = read_scoring_report(args.scoring_report, args.scoring_reviews)
+    scoring, hosted_comparison = read_scoring_report(
+        args.scoring_report, args.scoring_reviews, args.hosted_ledger, args.hosted_traces,
+    )
     with retrieval.internal_client(os.environ["EVAL_KB_URL"], "kb", os.environ["KB_API_TOKEN"]) as client:
         retrieval_result = retrieval.measure(client, sources, scope, args.parent_step)
     results = {"retrieval": retrieval_result, "verdict": verdict.measure(cases, reference), "scoring": scoring,
@@ -164,7 +157,7 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
              detail="All 60 independent scoring labels are required for academic reporting."),
         Gate(name="hosted_model_comparison", category="academic",
              status="pass" if hosted_comparison else "pending",
-             detail="Requires observed hosted results under a separately authorized M5 budget."),
+             detail="Requires all measured cases to match a trusted M5 ledger and producer trace export."),
     ], results
 
 
@@ -247,6 +240,8 @@ def parser() -> argparse.ArgumentParser:
     work["full"].add_argument("--retrieval-input", type=Path, required=True, nargs=2)
     work["full"].add_argument("--scoring-report", type=Path, required=True)
     work["full"].add_argument("--scoring-reviews", type=Path, required=True)
+    work["full"].add_argument("--hosted-ledger", type=Path, help="Trusted, read-only M5 ledger snapshot.")
+    work["full"].add_argument("--hosted-traces", type=Path, help="Trusted raw M5 producer trace JSONL export.")
     work["drift"].add_argument("--baseline", type=Path, required=True)
     work["drift"].add_argument("--current", type=Path, required=True)
     for option in ("baseline", "retrieval-report", "scoring-report", "scoring-cases", "verdict-report"):

@@ -41,7 +41,7 @@ Redis TTL defaults to 300 seconds. The key covers the folded query, normalized f
 
 ## Private analytics export
 
-`GET /revision` returns the current index state to authenticated M9 callers using `KB_API_TOKEN`.
+`GET /revision` returns `index_revision` and `model_revision` in the versioned response to authenticated M9 callers using `KB_API_TOKEN`.
 
 `GET /analytics/state` returns the index, model and coverage revisions. Coverage changes when effective source health or the last successful observation changes, even when the same cards remain indexed. `GET /analytics/records?limit=80` exports canonical memberships, source timestamps, original citations and the average of each record's stored MiniLM chunk vectors. The first page includes corpus counts and source coverage. Continue with `next_cursor` and the first page's `index_revision`, and restart if any of the three revisions change. Each page uses a read-only repeatable-read transaction. Both endpoints require `Authorization: Bearer <KB_ANALYTICS_TOKEN>` and use [shared analytics contracts](../contracts/trends.py).
 

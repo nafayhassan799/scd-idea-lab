@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, Field, JsonValue, model_validator
 from contracts.scouting import Correlated, Scope
 from contracts.trends import Revision
 from contracts.verdict import (
+    Abstention,
     Confidence,
     Contract,
     Dimension,
@@ -182,7 +183,9 @@ class WorkerResult(Contract):
     def valid_worker(self) -> Self:
         if tuple(score.dimension for score in self.scores) != WORKER_DIMENSIONS[self.worker]:
             raise ValueError("The worker must return its own dimensions in order.")
-        if self.status != "completed" and (
+        if self.status == "timeout" and not isinstance(self.scores[-1], Abstention):
+            raise ValueError("A timed-out worker must abstain on its unfinished dimensions.")
+        if self.status == "unavailable" and (
             any(isinstance(score, ScoredDimension) for score in self.scores)
             or self.effort is not None or self.blockers or self.duplicates
         ):

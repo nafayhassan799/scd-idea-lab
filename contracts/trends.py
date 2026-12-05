@@ -35,9 +35,12 @@ class AnalyticsQuery(Contract):
         return self
 
 
-class AnalyticsState(Versioned):
+class KnowledgeRevision(Versioned):
     index_revision: Revision
     model_revision: str
+
+
+class AnalyticsState(KnowledgeRevision):
     coverage_revision: CoverageRevision
 
 

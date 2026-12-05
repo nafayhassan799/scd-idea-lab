@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from contracts.challenge import CheckClaim
 from contracts.knowledge import SearchHit, SearchResponse
 from contracts.scouting import Scope
-from contracts.trends import AnalyticsState
+from contracts.trends import KnowledgeRevision
 from contracts.validation_scoring import (
     BackendDecision,
     ClaimAudit,
@@ -162,6 +162,32 @@ class WorkerTests(TestCase):
 
 
 class RunnerTests(IsolatedAsyncioTestCase):
+    async def test_completed_dimension_survives_later_timeout_and_is_retried(self):
+        class SlowSecond(DeterministicRubric):
+            async def score(self, task: RubricTask) -> BackendDecision:
+                if task.dimension is Dimension.DIFFERENTIATION:
+                    raise TimeoutError
+                return await super().score(task)
+
+        request = proposal()
+        data = Observation(hits=corpus(), status="verified")
+        result = await Runner(SlowSecond()).run_worker("competition", request, data, AS_OF)
+        self.assertEqual(result.status, "timeout")
+        self.assertEqual(result.scores[0].status, "scored")
+        self.assertEqual(result.scores[1].status, "abstained")
+        self.assertIn("deadline", result.scores[1].reason)
+
+        runner = Runner(DeterministicRubric())
+        baseline = await runner.run(request, data, AS_OF)
+        baseline[1] = result
+        verdict = verdict_payload(request.scope, request.idea, request.profile,
+                                  [item.evidence for item in data.hits], baseline)
+        self.assertEqual(verdict.scores[1], result.scores[0])
+        self.assertEqual(verdict.scores[2], result.scores[1])
+        retried = await runner.run_worker("competition", request, data, AS_OF, previous=result)
+        self.assertEqual(retried.status, "completed")
+        self.assertEqual(retried.scores[1].status, "scored")
+
     async def test_live_challenge_is_defended_on_the_same_evidence_and_unreviewed_after_drift(self):
         mock = MockKnowledge()
         async with httpx2.AsyncClient(base_url="http://kb:8000", transport=httpx2.MockTransport(mock)) as kb:
@@ -252,7 +278,7 @@ class RunnerTests(IsolatedAsyncioTestCase):
 class MockKnowledge:
     def __init__(self):
         self.hits = corpus()
-        self.state = AnalyticsState(index_revision=REV, model_revision="fixture-model", coverage_revision="a" * 64)
+        self.state = KnowledgeRevision(index_revision=REV, model_revision="fixture-model")
         self.revision_calls = 0
         self.search_calls = 0
         self.unavailable = False

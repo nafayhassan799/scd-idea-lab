@@ -132,20 +132,35 @@ class Runner:
             previous.status == "completed" and previous.worker == worker and previous.basis == fingerprint
         ):
             return previous
+        scores: list[DimensionResult] = []
+        outcome: Assessment | None = None
         try:
             async with asyncio.timeout(self.timeout):
                 outcome = await asyncio.to_thread(self.workers[worker], request, data.hits, as_of)
-                scores = [await score(plan, request, data, self.backend, as_of) for plan in outcome.plans]
                 facts = ([outcome.effort] if outcome.effort is not None else []) + outcome.blockers + outcome.duplicates
                 verified = {item.evidence.evidence_id for item in data.hits}
                 if any(not set(item.evidence_ids) <= verified for item in facts):
                     raise ValueError("Worker returned unverified gate facts.")
+                if tuple(plan.dimension for plan in outcome.plans) != WORKER_DIMENSIONS[worker]:
+                    raise ValueError("Worker returned unexpected scoring dimensions.")
+                for plan in outcome.plans:
+                    scores.append(await score(plan, request, data, self.backend, as_of))
                 return WorkerResult(
                     worker=worker, basis=fingerprint, status="completed", latency_ms=elapsed(), scores=scores,
                     effort=outcome.effort, blockers=outcome.blockers, duplicates=outcome.duplicates,
                 )
         except TimeoutError:
-            return unavailable("timeout", "The scoring worker exceeded its deadline.")
+            detail = "The scoring worker exceeded its deadline."
+            if not scores or outcome is None:
+                return unavailable("timeout", detail)
+            scores.extend(
+                Abstention(status="abstained", dimension=dimension, reason=detail, rubric_version=RUBRIC_VERSION)
+                for dimension in WORKER_DIMENSIONS[worker][len(scores):]
+            )
+            return WorkerResult(
+                worker=worker, basis=fingerprint, status="timeout", latency_ms=elapsed(), scores=scores,
+                effort=outcome.effort, blockers=outcome.blockers, duplicates=outcome.duplicates,
+            )
         except Exception:  # noqa: BLE001 - this boundary isolates independently failing workers.
             return unavailable("unavailable", "The scoring worker did not return a valid result.")
 

@@ -17,7 +17,12 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 from contracts.knowledge import IdeaCard, SearchHit, SearchRequest, SearchResponse
-from contracts.trends import AnalyticsPage, AnalyticsQuery, AnalyticsState
+from contracts.trends import (
+    AnalyticsPage,
+    AnalyticsQuery,
+    AnalyticsState,
+    KnowledgeRevision,
+)
 from services.kb.analytics import RevisionConflict, export_page, get_state
 from services.kb.database import migrate
 from services.kb.embeddings import MiniLM
@@ -83,8 +88,9 @@ def create_app(
             raise SourceFailure("not_ready") from exc
 
     @app.get("/revision", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate)])
-    def index_revision() -> AnalyticsState:
-        return analytics_state()
+    def index_revision() -> KnowledgeRevision:
+        state = analytics_state()
+        return KnowledgeRevision(index_revision=state.index_revision, model_revision=state.model_revision)
 
     @app.get("/analytics/records", responses=ERROR_RESPONSES, dependencies=[Depends(authenticate_export)])
     def analytics_records(query: Annotated[AnalyticsQuery, Query()]) -> AnalyticsPage:

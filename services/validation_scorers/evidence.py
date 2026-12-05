@@ -9,7 +9,7 @@ import httpx2
 from pydantic import BaseModel, ValidationError
 
 from contracts.knowledge import SearchHit, SearchRequest, SearchResponse
-from contracts.trends import AnalyticsState, GapResponse, TrendResponse
+from contracts.trends import GapResponse, KnowledgeRevision, TrendResponse
 from contracts.validation_scoring import EvidenceSummary, ValidationRequest
 from contracts.verdict import EvidenceItem
 from services.validation_scorers.features import mentions, passages, terms
@@ -42,7 +42,7 @@ def internal_url(url: str, service: str) -> str:
 
 @dataclass
 class Observation:
-    state: AnalyticsState | None = None
+    state: KnowledgeRevision | None = None
     hits: list[SearchHit] = field(default_factory=list)
     status: Literal["verified", "partial", "unavailable"] = "unavailable"
     searches: int = 0
@@ -102,10 +102,10 @@ class EvidenceReader:
         except (httpx2.HTTPError, ValidationError) as exc:
             raise KnowledgeUnavailable from exc
 
-    async def state(self, result: Observation) -> AnalyticsState:
+    async def state(self, result: Observation) -> KnowledgeRevision:
         for attempt in range(2):
             try:
-                state = await self.read(self.kb, AnalyticsState, "/revision")
+                state = await self.read(self.kb, KnowledgeRevision, "/revision")
                 if state is None:
                     raise KnowledgeUnavailable
                 return state

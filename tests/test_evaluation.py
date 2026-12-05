@@ -109,8 +109,7 @@ class ReferenceAndTraceTests(TestCase):
 
             report["models"]["hosted"] = {}
             report_path.write_text(json.dumps(report), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                read_scoring_report(report_path, review_path)
+            self.assertFalse(read_scoring_report(report_path, review_path)[1])
 
             report["models"]["hosted"] = {
                 "model_id": "example-hosted-model", "examples": len(ids), "schema_and_citation_valid": len(ids),
@@ -118,7 +117,9 @@ class ReferenceAndTraceTests(TestCase):
                 "tokens_measured_outputs": len(ids), "external_cost_usd": 0.001,
             }
             report_path.write_text(json.dumps(report), encoding="utf-8")
-            self.assertTrue(read_scoring_report(report_path, review_path)[1])
+            verified, passed = read_scoring_report(report_path, review_path)
+            self.assertFalse(passed)
+            self.assertNotIn("hosted", verified["models"])
             review_path.write_text(json.dumps(reviews, indent=2), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "supplied student reviews"):
                 read_scoring_report(report_path, review_path)
