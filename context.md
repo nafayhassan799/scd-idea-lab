@@ -496,3 +496,6 @@ Delivery build 8 subsequently succeeded at integration commit `1adb639`; nightly
 
 
 The live browser test passed with deterministic M9 and verified citations. An isolated browser-to-M10 test reached the selected model but failed its real-score assertion: all six dimensions abstained, with six citations in the verdict. The default remains deterministic. Browser service image scans and the exact observed abstention reasons are recorded in `docs/phase7-progress.md`; issue #18 remains incomplete.
+
+
+The diagnostic M10 image was scanned and deployed manually after delivery build 8. An isolated browser retest identified four `no_admissible_evidence` and two `context_budget` abstentions; it still failed the real-score assertion. No hosted inference was used. C: had about 11.75 GiB free and D: 22.60 GiB at the last check; do not start broad image builds without checking space. PR #16, #19 and #21 checks passed at the heads recorded in the progress log. Issue #18 remains unfinished.
