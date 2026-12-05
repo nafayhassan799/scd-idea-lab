@@ -8,6 +8,7 @@ WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /install /usr/local
 COPY contracts ./contracts
+COPY services/source_api.py ./services/source_api.py
 COPY services/orchestrator ./services/orchestrator
 USER 10001
 EXPOSE 8000

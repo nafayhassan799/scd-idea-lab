@@ -4,9 +4,11 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from contracts.guidance import Guidance, Usage
+from contracts.scouting import Query as PublicQuery
+from contracts.validation_scoring import Term
 from contracts.verdict import (
     Contract,
     Dimension,
@@ -23,6 +25,7 @@ IdeaId = Annotated[str, Field(pattern=IDEA_ID_PATTERN)]
 RecordedFixture = Literal[
     "portfolio", "thin-evidence", "portfolio-narrowed", "test-triage", "guided-evidence"
 ]
+RunFixture = RecordedFixture | Literal["live"]
 
 
 class RunStatus(StrEnum):
@@ -42,10 +45,25 @@ class VerdictCacheStatus(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
+class LiveBrief(Contract):
+    audience: Term
+    feature: Term
+    public_search: PublicQuery | None = None
+
+
 class ValidationDraft(Contract):
     title: Annotated[str, Field(min_length=1, max_length=160)]
     idea: Annotated[str, Field(min_length=1, max_length=4000)]
-    fixture: Literal["portfolio", "thin-evidence", "guided-evidence"]
+    fixture: Literal["portfolio", "thin-evidence", "guided-evidence", "live"]
+    live: LiveBrief | None = None
+
+    @model_validator(mode="after")
+    def validate_live(self) -> "ValidationDraft":
+        if (self.fixture == "live") != (self.live is not None):
+            raise ValueError("Live validation requires a live brief.")
+        if self.live and not (2 <= len(self.title) <= 150 and 5 <= len(self.idea) <= 1200):
+            raise ValueError("Live validation requires a title of 2–150 and a description of 5–1200 characters.")
+        return self
 
 
 class ValidateInput(ValidationDraft):
@@ -56,7 +74,7 @@ class RunStarted(Contract):
     run_id: NonEmpty
     idea_id: IdeaId
     version: PositiveVersion
-    status: Literal[RunStatus.QUEUED, RunStatus.WAITING_CLARIFICATION] = (
+    status: Literal[RunStatus.QUEUED, RunStatus.WAITING_CLARIFICATION, RunStatus.WAITING_APPROVAL] = (
         RunStatus.QUEUED
     )
 
@@ -85,7 +103,7 @@ class RunSnapshot(RunSummary):
 
 
 class RunWhatIfContext(RunSnapshot):
-    fixture: RecordedFixture
+    fixture: RunFixture
     request: VerdictRequest
 
 
@@ -126,5 +144,6 @@ class RunEvent(Contract):
     tool: str | None = None
     spend_usd: Literal[0] = 0
     recorded_usage: Usage | None = None
+    live_usage: Usage | None = None
     duration_ms: Annotated[float, Field(ge=0)] | None = None
     verdict_cache: VerdictCacheStatus | None = None

@@ -46,3 +46,13 @@ On 2026-12-05, the Kubernetes refresh job reached the internal Trends Service be
 - Twelve M7 tests, fourteen knowledge tests and the fixture retrieval gate passed. The new regressions cover source-outage invalidation without a card reindex.
 
 This run used the local smoke corpus. The complete Phase 2 snapshot still needs to be imported before reviewing real-corpus results on this cluster.
+
+## Live Validate
+
+On 2026-12-05, M9 ran behind the internal network policies. A student browser run submitted an expense-tracking idea and paused for public search approval. M5 recorded one upstream page and one fetch step, within the approved two-page, one-step cap.
+
+- M11 returned `INSUFFICIENT_EVIDENCE` on the small indexed sample. All six citations in the saved verdict payload exactly matched M6, including the quote and source URL.
+- An API run declined the search, made no M5 fetch, returned six scoring slots, and replayed to the same verdict.
+- All nine browser tests, fourteen M9 tests and both UI component tests passed locally. The Kubernetes validation overlay passed a strict server-side dry run.
+
+The browser used M9's deterministic rubric backend and the local smoke corpus. Live Discover, live claim review and model inference are follow-up integrations.

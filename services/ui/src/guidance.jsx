@@ -16,6 +16,7 @@ export function GuidancePanel({ run, api, onResolved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const budget = run.guidance.budget;
+  const live = run.guidance.mode === 'live';
 
   async function send(action, body) {
     setBusy(true);
@@ -43,9 +44,9 @@ export function GuidancePanel({ run, api, onResolved }) {
 
   return <section className="panel guidance-panel" aria-label="Budget approval">
     <PanelHeading title="Approve deeper evidence search?"
-      detail="The recorded search for student clubs exceeds this run’s limits. Choose whether to use the additional evidence." />
+      detail={live ? 'This public npm search needs a budget increase. Scoring uses evidence already in the knowledge index.' : 'The recorded search for student clubs exceeds this run’s limits. Choose whether to use the additional evidence.'} />
     <div className="table-scroll"><table className="guidance-budget">
-      <thead><tr><th scope="col">Resource</th><th scope="col">Run limit</th><th scope="col">Recorded estimate</th></tr></thead>
+      <thead><tr><th scope="col">Resource</th><th scope="col">Run limit</th><th scope="col">{live ? 'Proposed limit' : 'Recorded estimate'}</th></tr></thead>
       <tbody>{units.map(([key, label]) => <tr key={key}>
         <th scope="row">{label}</th><td>{showUsage(key, budget.limit[key])}</td>
         <td className={budget.search[key] > budget.limit[key] ? 'over-limit' : undefined}>
@@ -53,9 +54,9 @@ export function GuidancePanel({ run, api, onResolved }) {
         </td>
       </tr>)}</tbody>
     </table></div>
-    <p className="subtle">Recorded usage only. Actual cost is $0.00.</p>
+    <p className="subtle">{live ? 'The public npm search uses no paid model calls.' : 'Recorded usage only. Actual cost is $0.00.'}</p>
     <div className="button-group">
-      <button className="button primary" disabled={busy} onClick={() => send('approve', { decision: 'approve' })}>Approve recorded search</button>
+      <button className="button primary" disabled={busy} onClick={() => send('approve', { decision: 'approve' })}>{live ? 'Approve public search' : 'Approve recorded search'}</button>
       <button className="button secondary" disabled={busy} onClick={() => send('approve', { decision: 'decline' })}>Continue without search</button>
     </div>
     <Notice error>{error}</Notice>

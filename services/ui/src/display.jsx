@@ -57,6 +57,7 @@ export function Activity({ runId, snapshot, events, pending, error, retry, openT
   const current = events.at(-1);
   const agentLabels = { orchestrator: 'Orchestrator', verdict: 'Verdict Engine', critic: 'Critic', evidence_scout: 'Evidence Scout' };
   const usage = events.findLast((event) => event.recorded_usage)?.recorded_usage;
+  const liveUsage = events.findLast((event) => event.live_usage)?.live_usage;
   return <section className="panel activity" aria-label="Run activity">
     <PanelHeading title="Run activity" detail="Agent steps and tool calls" action={<Badge value={snapshot?.status || current?.status} />} />
     {error && <Notice error>{error}</Notice>}
@@ -74,6 +75,7 @@ export function Activity({ runId, snapshot, events, pending, error, retry, openT
     {error && runId && <button className="button secondary compact" onClick={retry}>Reconnect</button>}
     <footer className="spend"><span>Run spend</span><strong>{current ? `$${current.spend_usd.toFixed(2)}` : '—'}</strong></footer>
     {usage && <p className="recorded-usage">Recorded search · {usage.pages} pages · {number(usage.tokens)} tokens · {`$${(usage.cost_cents / 100).toFixed(2)} simulated`}</p>}
+    {liveUsage && <p className="recorded-usage">Public search · {liveUsage.pages} pages · {liveUsage.steps} steps</p>}
     {runId && openTrace && <button className="text-button trace-link" onClick={() => openTrace(runId)}>View trace</button>}
   </section>;
 }
@@ -90,6 +92,12 @@ export function Verdict({
     <PanelHeading title={run.title} detail={`Idea version ${run.version} · Profile version ${run.profile_version}`}
       action={<button className="button secondary compact" onClick={() => compare(run.run_id)}>Compare this version</button>} />
     {run.idea && <details className="submitted-idea"><summary>Read this idea version</summary><p>{run.idea}</p></details>}
+    {run.guidance?.mode === 'live' && result.evidence.length > 0 &&
+      <details className="submitted-idea" open><summary>Verified indexed evidence</summary>
+        <ul>{result.evidence.map((source) => <li key={source.evidence_id}>
+          <a href={source.url} target="_blank" rel="noreferrer">{source.source}</a> · {source.quote}
+        </li>)}</ul>
+      </details>}
     <div className="verdict-strip">
       <div className="verdict-reason"><div className="badge-group"><Badge value={result.verdict} /><Badge value={result.stability} /></div><p>{result.reason}</p></div>
       <div><span>Weighted score</span><strong>{number(result.score)}{result.score != null && <small> / 100</small>}</strong></div>

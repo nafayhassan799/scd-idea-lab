@@ -55,3 +55,24 @@ spec:
             matchLabels:
               app: validation
       ports: [{protocol: TCP, port: 8000}]
+    - to:
+        - podSelector:
+            matchLabels:
+              app: tools
+      ports: [{protocol: TCP, port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: m5-live-validation-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: tools
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: orchestrator
+      ports: [{protocol: TCP, port: 8000}]
