@@ -202,12 +202,26 @@ pipeline {
                 if [ -s ${RESULTS_DIR}/changed-deployments.txt ]; then
                     tac ${RESULTS_DIR}/changed-deployments.txt | while read -r workload; do
                         kubectl --context idea-lab-p7 -n idea-validator rollout undo "$workload" || echo "Rollback failed: $workload"
-                        kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s || echo "Rollback not ready: $workload"
                     done > ${RESULTS_DIR}/rollback.log 2>&1
                 fi
                 if [ -s ${RESULTS_DIR}/changed-trends-cronjob.txt ]; then
                     previous=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"] if c["name"]=="refresh"))' "${RESULTS_DIR}/before-trends-cronjob.json")
                     kubectl --context idea-lab-p7 -n idea-validator set image cronjob/trends-refresh "refresh=$previous" >> ${RESULTS_DIR}/rollback.log 2>&1 || echo 'CronJob rollback failed' >> ${RESULTS_DIR}/rollback.log
+                fi
+                if [ -s ${RESULTS_DIR}/changed-deployments.txt ]; then
+                    tac ${RESULTS_DIR}/changed-deployments.txt | while read -r workload; do
+                        [ "$workload" = deployment/trends ] && continue
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s || echo "Rollback not ready: $workload"
+                    done >> ${RESULTS_DIR}/rollback.log 2>&1
+                    if grep -qx 'deployment/trends' ${RESULTS_DIR}/changed-deployments.txt; then
+                        refreshed=0
+                        for attempt in $(seq 1 30); do
+                            if kubectl --context idea-lab-p7 -n idea-validator exec deployment/trends -- python -m services.trends.refresh --job-id "rollback-${BUILD_NUMBER}" >> ${RESULTS_DIR}/rollback.log 2>&1; then refreshed=1; break; fi
+                            sleep 2
+                        done
+                        [ "$refreshed" = 1 ] || echo 'Rollback trends refresh failed' >> ${RESULTS_DIR}/rollback.log
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status deployment/trends --timeout=180s >> ${RESULTS_DIR}/rollback.log 2>&1 || echo 'Rollback trends not ready' >> ${RESULTS_DIR}/rollback.log
+                    fi
                 fi
             ''' } }
         }
