@@ -139,6 +139,8 @@ class Scoring:
                     return Result(checked, "local_tuned", retries=retries, input_tokens=generated.input_tokens,
                                   output_tokens=generated.output_tokens)
                 except PromptTooLong:
+                    if self.fallback is None:
+                        return abstain("The verified evidence exceeds the scoring context budget.", "context_budget")
                     break
                 except ValueError:
                     continue
