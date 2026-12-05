@@ -59,11 +59,15 @@ class DiscussionFetchTests(TestCase):
     def test_allowlist_requires_review_and_exact_bounded_entries(self):
         path = self.path / "allowlist.json"
         entry = {"operation": self.entry[0], "key": self.entry[1], "topic": self.entry[2], "origin": self.entry[3]}
-        path.write_text(json.dumps({"reviewed_by": "", "reviewed_at": "2026-12-05T00:00:00+00:00",
+        path.write_text(json.dumps({"status": "approved", "reviewed_by": "", "reviewed_at": "2026-12-05T00:00:00+00:00",
                                     "entries": [entry]}))
         with self.assertRaises(ValueError):
             load_reviewed(path)
-        path.write_text(json.dumps({"reviewed_by": "operator", "reviewed_at": "2026-12-05T00:00:00+00:00",
+        path.write_text(json.dumps({"status": "proposal-not-authorized", "reviewed_by": "operator",
+                                    "reviewed_at": "2026-12-05T00:00:00+00:00", "entries": [entry]}))
+        with self.assertRaises(ValueError):
+            load_reviewed(path)
+        path.write_text(json.dumps({"status": "approved", "reviewed_by": "operator", "reviewed_at": "2026-12-05T00:00:00+00:00",
                                     "entries": [entry]}))
         self.assertEqual(load_reviewed(path), frozenset([self.entry]))
 
