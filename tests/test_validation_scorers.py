@@ -174,6 +174,13 @@ class RunnerTests(IsolatedAsyncioTestCase):
         self.assertEqual(result.scores[0].status, "scored")
         self.assertEqual(result.scores[1].status, "abstained")
         self.assertIn("deadline", result.scores[1].reason)
+        baseline = await Runner(DeterministicRubric()).run(proposal(), data, AS_OF)
+        baseline[1] = result
+        verdict = verdict_payload(proposal().scope, proposal().idea, proposal().profile,
+                                  [item.evidence for item in data.hits], baseline)
+        self.assertEqual(verdict.scores[1].status, "scored")
+        self.assertEqual(verdict.scores[2].status, "abstained")
+        self.assertTrue(set(verdict.scores[1].evidence_ids) <= {item.evidence.evidence_id for item in data.hits})
 
         waiting.clear()
         task = asyncio.create_task(Runner(SlowSecond(), timeout=5).run_worker("competition", proposal(), data, AS_OF))
