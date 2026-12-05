@@ -477,3 +477,7 @@ A separate `idea-lab-p7` Minikube cluster started with Calico and a restricted `
 The full Jenkins delivery pipeline and nightly execution, image scans, corpus import, model workload, cross-service policy tests, rollback and real evidence improvement remain unfinished. [Verification details](docs/phase7-progress.md) · [Evidence issue #18](https://github.com/nafayhassan799/scd-idea-lab/issues/18)
 
 The continuation reviewed new draft PR #22 at `af7e00ab5b0a5c6c8442b2a0c024a827603941e6`, with 20 passing checks, and submitted an AI-disclosed COMMENT. The Kubernetes registry pull path was tested with the Phase 6 evaluation image, and the resulting Job completed with the expected digest. This registry-backed Job was run outside Jenkins. [PR #22 review](https://github.com/nafayhassan799/scd-idea-lab/pull/22#pullrequestreview-6203209715) · [Progress](docs/phase7-progress.md)
+
+# Phase 7 nightly continuation
+
+Jenkins `phase7-nightly-evaluation` build 2 succeeded at commit `87b9f7d`, with disposable retrieval database, verdict and behavior gates, controlled drift comparison, Kubernetes Job and archived reports. The Kubernetes Job used the previously built Phase 6 image digest `sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74`, not an image built by this Jenkins run. Live drift and independent references remain pending. Build 1 failed its checkout check and was fixed. This does not complete the main delivery pipeline or the remaining Phase 7 requirements. See `docs/phase7-progress.md`.
