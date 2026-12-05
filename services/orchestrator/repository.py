@@ -572,7 +572,7 @@ class PostgresRuns:
                     "WHERE status = 'queued' OR (status = 'running' AND lease_until <= now()) "
                     "ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
                     "UPDATE validation_runs r SET status = 'running', lease_id = %s, "
-                    "lease_until = now() + CASE WHEN r.fixture = 'live' THEN interval '180 seconds' "
+                    "lease_until = now() + CASE WHEN r.fixture = 'live' THEN interval '210 seconds' "
                     "ELSE interval '30 seconds' END, attempts = r.attempts + 1, "
                     "event_count = r.event_count + 1, updated_at = now() FROM next WHERE r.id = next.id "
                     "RETURNING r.id, r.request, r.attempts, r.event_count, r.fixture",
