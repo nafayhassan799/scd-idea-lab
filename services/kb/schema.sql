@@ -80,3 +80,41 @@ CREATE TABLE IF NOT EXISTS knowledge.source_health (
     last_success timestamptz,
     reason text
 );
+
+-- Discussion observations are evidence about an existing product family, never new products.
+CREATE TABLE IF NOT EXISTS knowledge.discussion_evidence (
+    id text PRIMARY KEY,
+    record_id text NOT NULL UNIQUE,
+    card_id text NOT NULL REFERENCES knowledge.card(id),
+    platform text NOT NULL CHECK (platform IN ('hackernews', 'github')),
+    name text NOT NULL,
+    quote text NOT NULL,
+    url text NOT NULL,
+    topic text NOT NULL,
+    independent_id text NOT NULL,
+    statement text NOT NULL,
+    fingerprint text NOT NULL,
+    published_at timestamptz NOT NULL,
+    updated_at timestamptz,
+    fetched_at timestamptz NOT NULL,
+    embedding public.vector(384) NOT NULL,
+    document tsvector GENERATED ALWAYS AS (
+        setweight(to_tsvector('english', name), 'A') ||
+        setweight(to_tsvector('english', quote), 'B')
+    ) STORED
+);
+CREATE INDEX IF NOT EXISTS kb_discussion_cards ON knowledge.discussion_evidence (card_id);
+CREATE INDEX IF NOT EXISTS kb_discussion_statements ON knowledge.discussion_evidence (statement);
+CREATE INDEX IF NOT EXISTS kb_discussion_fts ON knowledge.discussion_evidence USING gin (document);
+
+CREATE OR REPLACE VIEW knowledge.search_record AS
+    SELECT id, card_id, platform, url, independent_id, name, tags, published_at, fetched_at
+    FROM knowledge.source_record
+    UNION ALL
+    SELECT record_id AS id, card_id, platform, url, independent_id, name, ARRAY[topic] AS tags,
+           published_at, fetched_at
+    FROM knowledge.discussion_evidence;
+CREATE OR REPLACE VIEW knowledge.search_chunk AS
+    SELECT id, record_id, quote, title, embedding, document FROM knowledge.chunk
+    UNION ALL
+    SELECT id, record_id, quote, name AS title, embedding, document FROM knowledge.discussion_evidence;
