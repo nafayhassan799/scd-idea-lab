@@ -1,0 +1,75 @@
+name: Scouting and knowledge checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  assigned-images:
+    name: ${{ matrix.service }} image build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {service: tools, file: services/tools/Dockerfile}
+          - {service: scouts, file: services/scouts/Dockerfile}
+          - {service: kb, file: services/kb/Dockerfile, target: kb}
+          - {service: ingestion, file: services/kb/Dockerfile, target: ingestion}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build assigned image by commit SHA
+        env:
+          DOCKERFILE: ${{ matrix.file }}
+          TARGET: ${{ matrix.target }}
+          IMAGE: scd-${{ matrix.service }}:${{ github.sha }}
+        run: |
+          args=(-f "$DOCKERFILE" -t "$IMAGE")
+          if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); fi
+          docker build "${args[@]}" .
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = 10001
+
+  retrieval:
+    name: Knowledge integration and retrieval quality gate
+    runs-on: ubuntu-latest
+    services:
+      pgvector:
+        image: pgvector/pgvector:0.8.2-pg17
+        env:
+          POSTGRES_USER: kb
+          POSTGRES_DB: kb_eval
+          POSTGRES_PASSWORD: fixture-only
+        ports: ['5432/tcp']
+        options: --health-cmd "pg_isready -U kb -d kb_eval" --health-interval 3s --health-timeout 3s --health-retries 12
+      redis:
+        image: redis:7.4.7-alpine
+        ports: ['6379/tcp']
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 10
+    env:
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m mypy contracts services jobs
+      - uses: actions/cache@v4
+        with:
+          path: .idea-lab-data/model
+          key: minilm-onnx-${{ runner.arch }}-${{ hashFiles('services/kb/model_files.py') }}
+      - run: python -m services.kb.model_files --target .idea-lab-data/model
+      - name: Configure isolated service endpoints
+        env:
+          PG_PORT: ${{ job.services.pgvector.ports[5432] }}
+          REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+        run: |
+          echo "KB_EVAL_DATABASE_URL=postgresql://kb:fixture-only@127.0.0.1:$PG_PORT/kb_eval" >> "$GITHUB_ENV"
+          echo "KB_TEST_DATABASE_URL=postgresql://kb:fixture-only@127.0.0.1:$PG_PORT/kb_test" >> "$GITHUB_ENV"
+          echo "KB_TEST_REDIS_URL=redis://127.0.0.1:$REDIS_PORT/0" >> "$GITHUB_ENV"
+      - name: Create dedicated test database
+        run: python -c 'import os,psycopg; db=psycopg.connect(os.environ["KB_EVAL_DATABASE_URL"],autocommit=True); db.execute("CREATE DATABASE kb_test")'
+      - run: python -m unittest discover -s tests -p test_knowledge.py -v
+      - run: python -m jobs.ingestion.evaluate --gate

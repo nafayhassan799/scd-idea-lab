@@ -1,0 +1,11 @@
+{
+  "fixture_sha256": "281f85f161cbdb39212df769eb1b6c04e327128631637f9058ee96aa80ac8069",
+  "model_revision": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:model_quint8_avx2.onnx:masked-mean-l2-v1",
+  "retrieval_version": "fts-cosine-rrf-v1",
+  "queries": 20,
+  "ndcg_at_5": {
+    "keyword": 0.89,
+    "vector": 0.98,
+    "hybrid": 0.95
+  }
+}

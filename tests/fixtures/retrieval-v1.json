@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "provenance": "Synthetic content and AI-proposed relevance labels. Student review pending.",
+  "documents": [
+    {
+      "key": "meeting-calendar",
+      "id": 1000,
+      "name": "MeetingCalendar",
+      "text": "Automates appointment booking, shares availability and prevents double bookings across calendars."
+    },
+    {
+      "key": "expense-ledger",
+      "id": 1001,
+      "name": "ExpenseLedger",
+      "text": "Digitizes receipts and organizes reimbursement claims, business expenses and monthly spending."
+    },
+    {
+      "key": "accessible-preview",
+      "id": 1002,
+      "name": "AccessiblePreview",
+      "text": "Checks web pages for accessibility issues, low contrast, keyboard traps and missing screen reader labels."
+    },
+    {
+      "key": "inventory-flow",
+      "id": 1003,
+      "name": "InventoryFlow",
+      "text": "Monitors warehouse inventory, product stock levels, reorder thresholds and barcode counts."
+    },
+    {
+      "key": "research-notes",
+      "id": 1004,
+      "name": "ResearchNotes",
+      "text": "Organizes research papers, literature notes, academic annotations and linked citations."
+    },
+    {
+      "key": "support-desk",
+      "id": 1005,
+      "name": "SupportDesk",
+      "text": "Routes customer support tickets, assigns inquiries and keeps a shared help desk inbox."
+    },
+    {
+      "key": "diagram-studio",
+      "id": 1006,
+      "name": "DiagramStudio",
+      "text": "Creates editable flowcharts and architecture diagrams with nodes and directed arrows."
+    },
+    {
+      "key": "language-cards",
+      "id": 1007,
+      "name": "LanguageCards",
+      "text": "Teaches vocabulary with flashcards and spaced repetition for language learning."
+    },
+    {
+      "key": "survey-kit",
+      "id": 1008,
+      "name": "SurveyKit",
+      "text": "Builds surveys, collects questionnaire responses and exports feedback for analysis."
+    },
+    {
+      "key": "energy-meter",
+      "id": 1009,
+      "name": "EnergyMeter",
+      "text": "Records home electricity usage, estimates appliance consumption and visualizes daily energy patterns."
+    },
+    {
+      "key": "project-board",
+      "id": 1010,
+      "name": "ProjectBoard",
+      "text": "Tracks project tasks, milestones, deadlines and assignments in a collaborative kanban board."
+    },
+    {
+      "key": "translation-memory",
+      "id": 1011,
+      "name": "TranslationMemory",
+      "text": "Stores translations for localization, aligns source phrases and flags untranslated interface strings."
+    },
+    {
+      "key": "document-sync",
+      "id": 1012,
+      "name": "DocumentSync",
+      "text": "Provides simultaneous document editing, inline comments and collaborative revision history."
+    },
+    {
+      "key": "book-finder",
+      "id": 1013,
+      "name": "BookFinder",
+      "text": "Searches public library catalogs by book title, author and subject and locates copies."
+    },
+    {
+      "key": "meal-planner",
+      "id": 1014,
+      "name": "MealPlanner",
+      "text": "Plans weekly meals, finds recipes and aggregates ingredients into shopping lists."
+    },
+    {
+      "key": "data-catalog",
+      "id": 1015,
+      "name": "DataCatalog",
+      "text": "Indexes datasets with schemas, owners, column descriptions and data lineage for discovery."
+    },
+    {
+      "key": "garden-timer",
+      "id": 1016,
+      "name": "GardenTimer",
+      "text": "Schedules water irrigation for garden beds and records soil moisture measurements."
+    },
+    {
+      "key": "event-register",
+      "id": 1017,
+      "name": "EventRegister",
+      "text": "Registers event attendees, issues digital tickets and supports venue check-in."
+    },
+    {
+      "key": "chart-studio",
+      "id": 1018,
+      "name": "ChartStudio",
+      "text": "Builds interactive charts, dashboards and data visualizations from spreadsheets."
+    },
+    {
+      "key": "workflow-runner",
+      "id": 1019,
+      "name": "WorkflowRunner",
+      "text": "Connects apps in automated workflows with conditional triggers and scheduled steps."
+    },
+    {
+      "key": "receipt-vault",
+      "id": 1020,
+      "name": "ReceiptVault",
+      "text": "Archives scanned purchase receipts and extracts merchant names, dates and payment amounts."
+    },
+    {
+      "key": "daily-notes",
+      "id": 1021,
+      "name": "DailyNotes",
+      "text": "Captures personal notes and recurring journals in a standalone markdown notebook."
+    },
+    {
+      "key": "ticket-venue",
+      "id": 1022,
+      "name": "TicketVenue",
+      "text": "Maps seating layouts and admission zones for event organizers and ticket holders."
+    },
+    {
+      "key": "team-availability",
+      "id": 1023,
+      "name": "TeamAvailability",
+      "text": "Finds overlapping hours and shares team schedules across different time zones."
+    }
+  ],
+  "queries": [
+    {
+      "query": "book a free slot across multiple calendars",
+      "relevance": {
+        "meeting-calendar": 3,
+        "team-availability": 1
+      }
+    },
+    {
+      "query": "reimburse someone using a photograph of a receipt",
+      "relevance": {
+        "expense-ledger": 3,
+        "receipt-vault": 2
+      }
+    },
+    {
+      "query": "inspect a website for barriers faced by blind visitors",
+      "relevance": {
+        "accessible-preview": 3
+      }
+    },
+    {
+      "query": "know when a warehouse item needs restocking",
+      "relevance": {
+        "inventory-flow": 3
+      }
+    },
+    {
+      "query": "collect journal articles with bibliographic references and notes",
+      "relevance": {
+        "research-notes": 3,
+        "daily-notes": 1
+      }
+    },
+    {
+      "query": "assign customer complaints to a help desk agent",
+      "relevance": {
+        "support-desk": 3
+      }
+    },
+    {
+      "query": "draw boxes and arrows for a software system",
+      "relevance": {
+        "diagram-studio": 3
+      }
+    },
+    {
+      "query": "memorize Italian words with spaced repetition",
+      "relevance": {
+        "language-cards": 3
+      }
+    },
+    {
+      "query": "questionnaire form to gather respondent feedback",
+      "relevance": {
+        "survey-kit": 3
+      }
+    },
+    {
+      "query": "measure how much power appliances use",
+      "relevance": {
+        "energy-meter": 3
+      }
+    },
+    {
+      "query": "organize a project into tasks milestones and deadlines",
+      "relevance": {
+        "project-board": 3
+      }
+    },
+    {
+      "query": "keep a reuse library of text for translators",
+      "relevance": {
+        "translation-memory": 3
+      }
+    },
+    {
+      "query": "write collaboratively and record document revisions",
+      "relevance": {
+        "document-sync": 3,
+        "project-board": 1
+      }
+    },
+    {
+      "query": "locate a book copy using the author name",
+      "relevance": {
+        "book-finder": 3
+      }
+    },
+    {
+      "query": "create a grocery list from a week of recipes",
+      "relevance": {
+        "meal-planner": 3
+      }
+    },
+    {
+      "query": "find a dataset and understand its column names and lineage",
+      "relevance": {
+        "data-catalog": 3
+      }
+    },
+    {
+      "query": "automatically water garden plants when soil dries",
+      "relevance": {
+        "garden-timer": 3
+      }
+    },
+    {
+      "query": "sell admissions and check in conference attendees",
+      "relevance": {
+        "event-register": 3,
+        "ticket-venue": 1
+      }
+    },
+    {
+      "query": "turn a CSV table into an interactive visual chart",
+      "relevance": {
+        "chart-studio": 3,
+        "data-catalog": 1
+      }
+    },
+    {
+      "query": "run a scheduled action when an application event occurs",
+      "relevance": {
+        "workflow-runner": 3
+      }
+    }
+  ]
+}
