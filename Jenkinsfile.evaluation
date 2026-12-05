@@ -1,56 +1,85 @@
+// Trusted project agent only; the database is disposable and contains fixture data.
 pipeline {
     agent { label 'idea-lab-evaluation' }
     options {
         timestamps()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
         disableConcurrentBuilds()
     }
     triggers { cron('H 2 * * *') }
+    environment {
+        KB_MODEL_DIR = '/opt/idea-lab-model'
+        TOKENIZERS_PARALLELISM = 'false'
+        KB_EVAL_DATABASE_URL = "postgresql://kb:fixture-only@idea-lab-p7-eval-db-${BUILD_NUMBER}:5432/kb_eval"
+    }
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
-                sh '''
-                    set -eu
-                    git rev-parse HEAD > evaluation-revision.txt
-                    git status --porcelain
-                '''
+                sh 'git rev-parse HEAD > evaluation-revision.txt; test -z "$(git status --porcelain)"'
             }
         }
-        stage('Environment') {
+        stage('Environment and disposable database') {
             steps {
                 sh '''
                     set -eu
-                    python --version
-                    python -m pip check
-                    test -n "${KB_EVAL_DATABASE_URL:-}"
-                    df -h .
-                '''
-            }
-        }
-        stage('Retrieval gate') {
-            steps {
-                sh '''
-                    set -eu
+                    python3 --version
+                    docker version
+                    kubectl --context idea-lab-p7 get namespace idea-validator
                     mkdir -p evaluation-results
-                    python -m jobs.ingestion.evaluate --gate > evaluation-results/retrieval.json
+                    python3 -m venv .venv-ci
+                    .venv-ci/bin/pip install -r requirements-dev.txt
+                    .venv-ci/bin/pip check
+                    docker run -d --name "idea-lab-p7-eval-db-${BUILD_NUMBER}" \
+                      --network idea-lab-p7 --memory 512m \
+                      -e POSTGRES_USER=kb -e POSTGRES_DB=kb_eval -e POSTGRES_PASSWORD=fixture-only \
+                      pgvector/pgvector:0.8.2-pg17 >/dev/null
+                    ready=0
+                    for attempt in $(seq 1 60); do
+                        if docker exec "idea-lab-p7-eval-db-${BUILD_NUMBER}" pg_isready -U kb -d kb_eval >/dev/null; then ready=1; break; fi
+                        sleep 2
+                    done
+                    test "$ready" = 1
                 '''
             }
         }
-        stage('Evaluation') {
+        stage('Retrieval quality gate') {
+            steps {
+                sh '.venv-ci/bin/python -m jobs.ingestion.evaluate --gate > evaluation-results/retrieval.json'
+            }
+        }
+        stage('Verdict and behavior gates') {
             steps {
                 sh '''
                     set -eu
-                    python -m jobs.evaluation fixture \
-                        --retrieval-report evaluation-results/retrieval.json \
-                        --output evaluation-results/fixture \
-                        --run-id "jenkins-${BUILD_NUMBER}"
+                    .venv-ci/bin/python -m jobs.evaluation fixture \
+                      --retrieval-report evaluation-results/retrieval.json \
+                      --output evaluation-results/fixture --run-id "jenkins-nightly-${BUILD_NUMBER}"
+                    .venv-ci/bin/python -m jobs.evaluation drift \
+                      --baseline data/evaluation/drift-baseline-v1.json \
+                      --current data/evaluation/drift-shift-v1.json \
+                      --output evaluation-results/controlled-drift --run-id "jenkins-drift-${BUILD_NUMBER}"
+                    printf '%s\\n' 'Live drift: pending until a live cluster corpus and authorized analytics endpoint are available.' > evaluation-results/live-drift-pending.txt
+                '''
+            }
+        }
+        stage('Kubernetes evaluation Job') {
+            steps {
+                sh '''
+                    set -eu
+                    export EVAL_JOB="evaluation-jenkins-${BUILD_NUMBER}"
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]="registry:5000/idea-lab/evaluation@sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74"; yaml.safe_dump(p,open("evaluation-results/job.yaml","w"))'
+                    kubectl --context idea-lab-p7 -n idea-validator apply -f evaluation-results/job.yaml
+                    kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
+                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > evaluation-results/kubernetes-job.log
+                    kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > evaluation-results/kubernetes-pod.json
                 '''
             }
         }
     }
     post {
         always {
+            sh 'docker rm -f "idea-lab-p7-eval-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
             archiveArtifacts artifacts: 'evaluation-revision.txt,evaluation-results/**', allowEmptyArchive: true
         }
     }
