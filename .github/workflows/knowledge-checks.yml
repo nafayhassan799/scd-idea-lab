@@ -14,8 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {service: tools, file: services/tools/Dockerfile}
-          - {service: scouts, file: services/scouts/Dockerfile}
           - {service: kb, file: services/kb/Dockerfile, target: kb}
           - {service: ingestion, file: services/kb/Dockerfile, target: ingestion}
     steps:

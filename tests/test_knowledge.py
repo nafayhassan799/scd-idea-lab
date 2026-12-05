@@ -227,3 +227,18 @@ class KnowledgeIntegrationTests(TestCase):
             self.assertNotEqual(refreshed["index_revision"], first["index_revision"])
             self.assertFalse(refreshed["cache_hit"])
             self.assertEqual(api.get("/metrics", headers=auth).json()["retrieval"]["cache_hits"], 1)
+
+    def test_redis_outage_keeps_search_ready(self):
+        ingest(DSN, self.model, [sample()], "fixture")
+        redis = Redis(host="127.0.0.1", port=1, socket_connect_timeout=0.1, socket_timeout=0.1)
+        self.addCleanup(redis.close)
+        with TestClient(create_app(self.index, cache=redis, token=TOKEN)) as api:
+            self.assertEqual(api.get("/ready").status_code, 200)
+            auth = {"Authorization": f"Bearer {TOKEN}"}
+            reply = api.post("/search", headers=auth, json={
+                "scope": SCOPE.model_dump(), "query": "track household expenses",
+            })
+            self.assertEqual(reply.status_code, 200)
+            self.assertTrue(reply.json()["hits"])
+            self.assertFalse(reply.json()["cache_hit"])
+            self.assertEqual(api.get("/metrics", headers=auth).json()["retrieval"]["cache_errors"], 1)

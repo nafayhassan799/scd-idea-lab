@@ -13,12 +13,16 @@ resources:
   - agentops.yaml
   - scouts.yaml
   - tools.yaml
+  - kb.yaml
+  - kb-db.yaml
+  - kb-cache.yaml
   - postgres.yaml
   - redis.yaml
   - ingress.yaml
   - gateway-hpa.yaml
   - network-policies.yaml
   - scouting-network.yaml
+  - knowledge-network.yaml
   - ../config
 configMapGenerator:
   - name: database-client
@@ -35,3 +39,16 @@ patches:
     target:
       kind: Deployment
       labelSelector: database=postgres
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: kb
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                resources:
+                  requests: {cpu: 100m, memory: 128Mi}
+                  limits: {cpu: "1", memory: 512Mi}

@@ -1,6 +1,6 @@
 # Internal knowledge API v1
 
-M6 runs on `kb:8000` inside Compose. `GET /health` reports process liveness. `GET /ready` checks the loaded model's index and pings Redis. The remaining routes require `Authorization: Bearer <KB_API_TOKEN>`. The [Pydantic contract](../contracts/knowledge.py) and OpenAPI define request bounds and field types.
+M6 runs on internal service `kb:8000` in Compose and Kubernetes. `GET /health` reports process liveness. `GET /ready` checks the loaded model's index in Postgres. The remaining routes require `Authorization: Bearer <KB_API_TOKEN>`. The [Pydantic contract](../contracts/knowledge.py) and OpenAPI define request bounds and field types.
 
 ## Search and citations
 
@@ -35,7 +35,7 @@ The response returns ordered `hits`, an index revision, model revision, retrieva
 
 PostgreSQL full text search builds an English `tsvector` from the recorded name and quote, with greater weight on the name. Query terms form an OR query, and candidates are ordered by `ts_rank_cd`. pgvector supplies exact cosine ranking of stored 384-dimensional MiniLM vectors. Candidates below 0.17 cosine similarity are omitted from the vector list. Both paths apply the same filters before ranking. Hybrid search uses reciprocal rank fusion with rank constant 20 and relative keyword/vector weights 1.0/0.9. It then reranks the merged subset by whole-token title and quote coverage and removes repeat hits from the same card and inferred evidence group. Candidate budgets range from 60 to 150 per path. Corpus size makes an exact vector scan practical for this phase.
 
-Redis TTL defaults to 300 seconds. The key covers the folded query, normalized filters, limit, mode, database generation and revision, model variant and retrieval version. A commit that changes indexed data advances the revision. Search reads revision and candidates in an MVCC snapshot and stores results under the revision used. Each response carries its own scope and timestamp, including on cache hits. Search can query Postgres during a Redis error, and readiness reports the degraded dependency.
+Redis TTL defaults to 300 seconds. The key covers the folded query, normalized filters, limit, mode, database generation and revision, model variant and retrieval version. A commit that changes indexed data advances the revision. Search reads revision and candidates in an MVCC snapshot and stores results under the revision used. Each response carries its own scope and timestamp, including on cache hits. Search stays ready during a Redis outage and queries Postgres directly. The `cache_errors` metric records affected searches.
 
 `GET /metrics` reports source and tag coverage, last successful ingestion, source observations, index revision, and process-level request counts, cache hits, cache errors and mean search latency. A fresh source observation ages to stale after 24 hours. Source status is tracked independently of whether its last accepted cards are still indexed. Search traces omit query text, tokens and credentials. M13 stream ingestion is an integration task.
 

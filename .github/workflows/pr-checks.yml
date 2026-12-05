@@ -85,6 +85,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f services/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:${{ github.sha }} .
+      - if: matrix.service == 'scouts' || matrix.service == 'tools'
+        run: test "$(docker image inspect --format '{{.Config.User}}' ${{ matrix.service }}:${{ github.sha }})" = 10001
   kubernetes:
     name: Kubernetes manifest validation
     runs-on: ubuntu-latest
@@ -93,3 +95,4 @@ jobs:
       - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
       - run: kubectl apply -f k8s/namespace.yaml
       - run: kubectl apply --dry-run=server --validate=strict -k k8s
+      - run: kubectl -n idea-validator create --dry-run=server --validate=strict -f k8s/jobs/kb-ingestion.yaml

@@ -76,8 +76,7 @@ def create_app(
     def ready() -> dict[str, str]:
         try:
             app.state.index.state()
-            app.state.cache.ping()
-        except (psycopg.Error, RedisError, ValueError) as exc:
+        except (psycopg.Error, ValueError) as exc:
             raise SourceFailure("not_ready") from exc
         return {"status": "ready"}
 
