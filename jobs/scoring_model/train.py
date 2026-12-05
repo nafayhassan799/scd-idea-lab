@@ -41,7 +41,7 @@ def batches(tokenizer: Any, rows: Iterable[Example], specs: dict, maximum: int) 
 
 
 def prepare(args: argparse.Namespace, torch: Any):
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training  # type: ignore[import-not-found]
+    from peft import LoraConfig, get_peft_model  # type: ignore[import-not-found]
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig  # type: ignore[import-not-found]
 
     pin = verify_base(args.base)
@@ -61,15 +61,10 @@ def prepare(args: argparse.Namespace, torch: Any):
     )
     model.config.use_cache = False
     if gpu:
-        prepare_model_for_kbit_training(
-            model, use_gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
-        )
-        # The tied frozen embedding is otherwise promoted to float32 by PEFT.
-        frozen = model.get_input_embeddings().weight
-        frozen.data = frozen.data.to(torch.float16)
-        output = model.get_output_embeddings().weight
-        if output is not frozen:
-            output.data = output.data.to(torch.float16)
+        # Qwen RMSNorm computes in float32 internally. Keep its frozen weights and
+        # the tied output embedding in the same dtype to avoid a mixed-dtype head.
+        model.requires_grad_(False)
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     targets = ["q_proj", "v_proj"]
     last_layer = model.config.num_hidden_layers - 1
     scope = {} if gpu else {"layers_to_transform": [last_layer], "layers_pattern": "layers"}
@@ -196,7 +191,7 @@ def train(args: argparse.Namespace) -> dict:
         "gpu_peak_allocated_bytes": torch.cuda.max_memory_allocated() if gpu else None,
         "gpu_peak_reserved_bytes": torch.cuda.max_memory_reserved() if gpu else None,
         "process_peak_sampled_rss_bytes": rss_peak,
-        "files": files(args.output, (".json", ".jsonl", ".safetensors", ".txt")),
+        "files": files(args.output, (".jinja", ".json", ".jsonl", ".safetensors", ".txt")),
     }
     write_json(args.output / "m10-manifest.json", manifest)
     return manifest

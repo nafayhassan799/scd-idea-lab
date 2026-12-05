@@ -396,7 +396,7 @@ Both students still independently author ten retrieval queries each, reconcile r
 
 ## Phase 5 handoff
 
-Phase 5 runs on `feat/irtaza-model-finetuning` from the verified Phase 4 head `f3766d4093e99a2132d2cbe520b0c05cdef06776`. [Issue #15](https://github.com/nafayhassan799/scd-idea-lab/issues/15) tracks M10 and M10t. The preceding [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) remains open with 19 successful checks. The repository-local author is Irtaza Abid and the GitHub CLI identity was verified as `izumi622`.
+Phase 5 runs on `feat/irtaza-model-finetuning` from the verified Phase 4 head `f3766d4093e99a2132d2cbe520b0c05cdef06776`. The stacked [PR #16](https://github.com/nafayhassan799/scd-idea-lab/pull/16) implements [issue #15](https://github.com/nafayhassan799/scd-idea-lab/issues/15). The preceding [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) remains open with 19 successful checks. The repository-local author is Irtaza Abid and the GitHub CLI identity was verified as `izumi622`.
 
 ### Formal approval recheck
 
@@ -418,4 +418,14 @@ The laptop has an i7-8850H (6 cores/12 threads), 15.81 GiB visible RAM (1.76 GiB
 
 The 420 candidate examples are split by 70 families as 300 training, 60 validation and 60 held-out test. A separate six-family verdict-tuning set is unlabelled and excluded. The model labels are Codex-assisted and all evidence is synthetic. Exactly zero cases are currently hand-checked. The worksheet hides candidate labels and allocates 30 cases per student. [Split hashes](data/m10/v1/manifest.json) · [Independent worksheet](data/m10/v1/review.md)
 
-Build and evaluate from the repo root with the pinned requirements and the [exact training workflow](docs/model-training.md). The training logs, served artifact IDs and actual evaluated results are recorded below as verified. The training baseline stays separate from paid or hosted provider operations.
+### Measured pilot
+
+Native PyTorch `2.7.1+cu118` executed CUDA kernels on the Quadro P2000. The Qwen NF4 QLoRA pilot updated 1,089,536 parameters over 16 optimizer steps and saw 32 training candidates in 207.22 seconds. On the same eight validation examples, completion loss moved from 1.20601 to 0.67719. Peak allocated VRAM was 1.32 GiB. The adapter ID is `qwen2.5-1.5b-m10-e33dda021dc069ec4`. The adapter, tokenizer, exact settings, checksums and step log are under ignored `.idea-lab-data/m10/adapter`. [Training workflow](docs/model-training.md)
+
+The original base produced 0/12 valid JSON replies on the fixed compact test. The 16-step QLoRA adapter produced 12/12 valid JSON replies, 8/12 schema-valid replies and 6/6 correct abstentions. It produced no matched numeric predictions on the six compact reference-scored cases. The deterministic scorer was within one point on 1/6 reference-scored cases and had 6/6 correct abstentions on the same subset. [Protocol, full deterministic run and paired examples](docs/model-evaluation.md)
+
+The offline Docker service verified and loaded the pilot's merged weights as `qwen2.5-1.5b-m10-merged-e33dda021dc069ec`. The laptop's CPU float16 generation reached the 85-second deadline for one evidence-bearing differentiation case and returned a typed abstention. A second case with no qualifying feasibility evidence abstained in 28 ms. The measured CPU container used about 0.56 GiB at the end of the smoke; mapped weights are larger and a completed generation may fault additional pages in. Keep the deterministic default for this laptop's CPU deployment.
+
+An isolated M9 instance used the internal authenticated M10 route. A real M6 query returned no qualifying evidence after two retrieval calls. M10 returned six supported abstentions, all four M9 workers completed, and the typed M11 payload contained all six slots. The HTTP request took 2.57 seconds. Local model egress was denied and provider requests remained disabled. Recorded tests cover hosted accept, denial, retry, timeout and identity rules. A real hosted-model comparison requires user approval, provider configuration and its own budget.
+
+Ruff, mypy (101 files) and both Python environments' dependency checks passed. Host discovery ran 109 tests with 89 passes and 20 external integration skips. The PR pipelines include GPU-independent M10 tests, the Postgres/Redis retrieval gate, all service images and strict model overlay validation in disposable Kubernetes. The local Docker model image runs as UID 10001 with private networking and read-only mounted weights. Designated cluster rollout remains separate. [PR checks](https://github.com/nafayhassan799/scd-idea-lab/pull/16/checks)

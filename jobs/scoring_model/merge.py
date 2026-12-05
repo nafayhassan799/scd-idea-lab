@@ -22,9 +22,11 @@ def merge(base: Path, adapter: Path, output: Path) -> None:
     torch.set_num_threads(4)
     base_model = AutoModelForCausalLM.from_pretrained(
         base, local_files_only=True, trust_remote_code=False, dtype=torch.float16, low_cpu_mem_usage=True,
-        device_map={"": "cpu"},
+        device_map={"": "cpu"}, use_safetensors=True,
     )
-    wrapped = PeftModel.from_pretrained(base_model, adapter, is_trainable=False, local_files_only=True)
+    wrapped = PeftModel.from_pretrained(
+        base_model, adapter, is_trainable=False, local_files_only=True, device_map={"": "cpu"},
+    )
     merged = wrapped.merge_and_unload(safe_merge=True)
     merged.config.use_cache = True
     output.mkdir(parents=True, exist_ok=True)
@@ -34,7 +36,7 @@ def merge(base: Path, adapter: Path, output: Path) -> None:
     merged_manifest = {
         **manifest, "kind": "qwen-merged", "dtype": "float16",
         "adapter_sha256": manifest["files"]["adapter_model.safetensors"],
-        "files": {**files(output, (".json", ".safetensors", ".txt")), "LICENSE": sha256(output / "LICENSE")},
+        "files": {**files(output, (".jinja", ".json", ".safetensors", ".txt")), "LICENSE": sha256(output / "LICENSE")},
     }
     write_json(output / "m10-manifest.json", merged_manifest)
     load_adapter_manifest(output)

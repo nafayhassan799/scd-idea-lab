@@ -44,6 +44,12 @@ spec:
               valueFrom:
                 configMapKeyRef: {name: m10-runtime, key: deployment-id}
             - {name: MODEL_DEVICE, value: cpu}
+            - name: MODEL_CPU_DTYPE
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: cpu-dtype, optional: true}
+            - name: MODEL_LOCAL_SECONDS
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: local-seconds, optional: true}
             - {name: MODEL_ARTIFACT_DIR, value: /model/merged}
           volumeMounts:
             - {name: artifacts, mountPath: /model, readOnly: true}

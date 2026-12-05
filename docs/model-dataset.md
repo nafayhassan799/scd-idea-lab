@@ -17,4 +17,12 @@ Each row contains its example and family IDs, split, full typed scoring task, ex
 
 Open the [60-case worksheet](../data/m10/v1/review.md) before looking at `test.jsonl`. Irtaza and Nafay each have 30 assigned cases. The worksheet hides the candidate answers. Record the rubric anchor or abstention, confidence, supporting IDs, corrections, name and date. After both students submit their checks, reconcile disputed examples and create a separately versioned reference file. Keep its evidence and identifiers pinned. The current hand-checked count is **0**.
 
-Each student still needs to author 150 examples. Use unclaimed new scenario family IDs, the same fields and rubric schema, and a dedicated source file per student. Keep the human contributor, label provenance and review status explicit. Validate each contribution before merging. Run the family and duplicate checks against the existing dataset and verdict set, then allocate whole new families by phase and regenerate the manifests. Preserve the independently checked test set and its model outputs outside future training. Neither review assignments nor synthetic labels establish individual human authorship.
+## Independently authored examples
+
+Irtaza and Nafay each still need to author 150 examples. Create `irtaza.jsonl` and `nafay.jsonl` in a separate working directory. Use the candidate records as a shape reference and write new scenarios, synthetic `evidence.example` passages, and rubric judgments. Give each scenario a new `family_id` that also matches `task.idea_id` and `task.idea.idea_id`. Use a unique example ID and at most one record per dimension in each family. Keep the profile anonymous as `synthetic-student`. Set `dataset_version` to `m10-student-contributions-v1`, `split` to `train`, `label_provenance` to `student_authored`, `target.model` to `student-rubric-label`, and record the contributor in `author`. Keep `review_status` at `unreviewed` until there is an actual review.
+
+```powershell
+python -m jobs.scoring_model.contributions --irtaza irtaza.jsonl --nafay nafay.jsonl
+```
+
+Pass either file to check an individual submission and both files before combining. The command checks 150 records per student, author metadata, structured response and evidence references, and overlap with candidate families, the verdict partition and the other student's submission. Save its count and SHA-256 receipt with the reviewed sources. After adjudication, publish the combined data in a new dataset version and keep the independently checked evaluation family IDs excluded from future training. The Phase 5 pilot keeps its original candidate dataset and pinned outputs.

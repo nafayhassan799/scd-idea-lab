@@ -11,6 +11,8 @@ services:
       MODEL_ARTIFACT_DIR: ${MODEL_ARTIFACT_DIR:-}
       MODEL_BASE_DIR: /model/base
       MODEL_DEVICE: cpu
+      MODEL_CPU_DTYPE: ${MODEL_CPU_DTYPE:-float32}
+      MODEL_LOCAL_SECONDS: ${MODEL_LOCAL_SECONDS:-35}
     volumes:
       - "${M10_ARTIFACT_ROOT:-.idea-lab-data/m10}:/model:ro"
     networks:

@@ -152,6 +152,7 @@ def run(rows: list[Example], names: list[str], args: argparse.Namespace) -> dict
             engine = LocalEngine.load(
                 args.adapter, args.base, args.device, use_base=name == "base",
                 context=args.context, max_new_tokens=args.output_tokens,
+                cpu_dtype=args.cpu_dtype,
             )
             if engine.torch.cuda.is_available():
                 engine.torch.cuda.reset_peak_memory_stats()
@@ -190,6 +191,7 @@ def main() -> None:
     cli.add_argument("--models", nargs="+", choices=("baseline", "base", "tuned"), default=["baseline", "base", "tuned"])
     cli.add_argument("--compact", action="store_true", help="Use one scored and one abstention case per dimension.")
     cli.add_argument("--device", default="auto")
+    cli.add_argument("--cpu-dtype", choices=("float16", "float32"), default="float32")
     cli.add_argument("--timeout", type=float, default=45)
     cli.add_argument("--context", type=int, default=1024)
     cli.add_argument("--output-tokens", type=int, default=112)

@@ -22,6 +22,6 @@ COPY rubrics/m9 ./rubrics/m9
 ENV PATH=/opt/m10/bin:$PATH PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 MODEL_DEVICE=cpu
 USER 10001
 EXPOSE 8000
-HEALTHCHECK --interval=5s --timeout=4s --start-period=30s \
+HEALTHCHECK --interval=5s --timeout=4s --start-period=180s \
   CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=4)"
 CMD ["python", "-m", "uvicorn", "services.scoring_model.main:app", "--host", "0.0.0.0", "--port", "8000", "--limit-concurrency", "24"]

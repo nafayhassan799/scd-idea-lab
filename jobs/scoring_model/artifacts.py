@@ -30,6 +30,8 @@ def verify(directory: Path, expected: dict[str, str]) -> None:
 def verify_base(directory: Path) -> dict:
     pin = base_pin()
     verify(directory, pin["files"])
+    if (directory / "chat_template.jinja").exists() and "chat_template.jinja" not in pin["files"]:
+        raise ValueError("The base contains an unpinned chat template.")
     return pin
 
 

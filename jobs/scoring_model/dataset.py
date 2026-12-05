@@ -51,12 +51,12 @@ class Scenario:
         }
 
 
-class Example(Contract):
+class ScoringExample(Contract):
     example_id: str
     family_id: str
-    dataset_version: Literal["m10-candidates-v1"] = VERSION
+    dataset_version: str
     split: Split
-    label_provenance: Literal["codex_assisted_rubric_candidate"] = "codex_assisted_rubric_candidate"
+    label_provenance: str
     evidence_provenance: Literal["synthetic_scenario"] = "synthetic_scenario"
     review_status: Literal["unreviewed"] = "unreviewed"
     task: RubricTask
@@ -76,6 +76,11 @@ class Example(Contract):
         ):
             raise ValueError("Inconsistent example identity, target or citation references.")
         return self
+
+
+class Example(ScoringExample):
+    dataset_version: Literal["m10-candidates-v1"] = VERSION
+    label_provenance: Literal["codex_assisted_rubric_candidate"] = "codex_assisted_rubric_candidate"
 
 
 def scenarios(path: Path) -> list[Scenario]:
@@ -168,15 +173,20 @@ def check(rows: list[Example], verdict: list[Scenario]) -> None:
             raise ValueError("A family appears in more than one partition.")
         idea = row.task.idea
         signatures.setdefault(row.family_id, " ".join((idea.audience, *idea.core_features, *idea.differentiators)))
-    words = {key: set(re.findall(r"\w+", value.casefold())) for key, value in signatures.items()}
-    for left, right in combinations(words, 2):
-        if len(words[left] & words[right]) / len(words[left] | words[right]) >= 0.78:
-            raise ValueError(f"Near duplicate idea families: {left}, {right}.")
+    check_similarity(signatures)
     for split, count in FAMILIES.items():
         for dimension in Dimension:
             group = [row for row in rows if row.split == split and row.task.dimension == dimension]
             if len(group) != count or {row.target.score for row in group} != {None, *range(6)}:
                 raise ValueError(f"Incomplete score coverage for {split} {dimension}.")
+
+
+def check_similarity(signatures: dict[str, str]) -> None:
+    words = {key: set(re.findall(r"\w+", value.casefold())) for key, value in signatures.items()}
+    for left, right in combinations(words, 2):
+        combined = words[left] | words[right]
+        if combined and len(words[left] & words[right]) / len(combined) >= 0.78:
+            raise ValueError(f"Near duplicate idea families: {left}, {right}.")
 
 
 def save(path: Path, body: str) -> None:

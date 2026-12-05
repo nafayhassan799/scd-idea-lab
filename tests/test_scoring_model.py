@@ -30,6 +30,7 @@ from contracts.validation_scoring import (
 )
 from contracts.verdict import Dimension, ScoredDimension, VerdictRequest
 from jobs.scoring_model.artifacts import sha256, verify
+from jobs.scoring_model.contributions import audit
 from jobs.scoring_model.dataset import DATA, build, check, generate, load, scenarios
 from jobs.scoring_model.prompts import messages, parse_output, rubrics, target_text
 from services.scoring_model.engine import Generation, load_adapter_manifest
@@ -139,6 +140,17 @@ class DatasetTests(TestCase):
                 verify(directory, expected)
             with self.assertRaises(OSError):
                 load_adapter_manifest(directory)
+
+    def test_student_submission_cannot_reuse_held_out_families(self):
+        row = candidate().model_dump(mode="json")
+        row.update(dataset_version="m10-student-contributions-v1", split="train",
+                   label_provenance="student_authored", author="Irtaza Abid")
+        row["target"]["model"] = "student-rubric-label"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "fixture.jsonl"
+            path.write_text((json.dumps(row) + "\n") * 150, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "overlaps a pinned partition"):
+                audit({"Irtaza Abid": path})
 
 
 class M10Tests(TestCase):

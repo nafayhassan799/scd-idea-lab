@@ -31,9 +31,12 @@ from services.source_api import (
 
 
 def create_app(engine: Generator | None = None, fallback: ToolClient | None = None, *,
-               token: str | None = None, deployment: str | None = None, local_seconds: float = 35) -> FastAPI:
+               token: str | None = None, deployment: str | None = None, local_seconds: float | None = None) -> FastAPI:
     credential = token if token is not None else os.getenv("MODEL_API_TOKEN", "")
     release = deployment if deployment is not None else os.getenv("MODEL_DEPLOYMENT_ID", "m10-service-v1")
+    deadline = local_seconds if local_seconds is not None else float(os.getenv("MODEL_LOCAL_SECONDS", "35"))
+    if not 0 < deadline <= 90:
+        raise ValueError("M10 local deadline must be positive and at most 90 seconds.")
     if not release or len(release) > 128 or not all(character.isascii() and (character.isalnum() or character in "-._")
                                                    for character in release):
         raise ValueError("The M10 deployment ID must be a bounded identifier.")
@@ -53,6 +56,7 @@ def create_app(engine: Generator | None = None, fallback: ToolClient | None = No
                     runtime = await asyncio.to_thread(
                         LocalEngine.load, Path(artifact), Path(os.getenv("MODEL_BASE_DIR", "/model/base")),
                         os.getenv("MODEL_DEVICE", "auto"),
+                        cpu_dtype=os.getenv("MODEL_CPU_DTYPE", "float32"),
                     )
                     expected = os.getenv("MODEL_EXPECTED_ID")
                     if not expected or runtime.model_id != expected:
@@ -70,7 +74,7 @@ def create_app(engine: Generator | None = None, fallback: ToolClient | None = No
                     headers={"Authorization": "Bearer " + secret}, timeout=11, trust_env=False, follow_redirects=False,
                 ))
                 hosted = ToolClient(http)
-            application.state.scoring = Scoring(runtime, hosted, local_seconds=local_seconds)
+            application.state.scoring = Scoring(runtime, hosted, local_seconds=deadline)
             yield
 
     app = FastAPI(title="Idea Lab M10 Scoring Model", version="1", lifespan=lifespan)

@@ -31,6 +31,8 @@ def load_adapter_manifest(directory: Path) -> dict:
     required = {"adapter_config.json", "adapter_model.safetensors", "tokenizer_config.json", "tokenizer.json"}
     if kind == "qwen-merged":
         required = {"config.json", "tokenizer_config.json", "tokenizer.json"}
+        if (directory / "chat_template.jinja").exists():
+            required.add("chat_template.jinja")
         if not any(name.endswith(".safetensors") for name in manifest["files"]):
             raise ValueError("Merged artifact has no weights.")
     elif kind not in {"qlora-adapter", "lora-adapter"}:
@@ -61,7 +63,8 @@ class LocalEngine:
 
     @classmethod
     def load(cls, artifact: Path, base: Path, device: str = "auto", *, use_base: bool = False,
-             context: int = 1024, max_new_tokens: int = 160, cpu_threads: int = 4) -> "LocalEngine":
+             context: int = 1024, max_new_tokens: int = 160, cpu_threads: int = 4,
+             cpu_dtype: str = "float32") -> "LocalEngine":
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
         os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -78,7 +81,9 @@ class LocalEngine:
         device = ("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device
         if device not in {"cuda", "cpu"} or (device == "cuda" and not torch.cuda.is_available()):
             raise ValueError("Requested inference device is unavailable.")
-        dtype = torch.float32 if device == "cpu" else torch.float16
+        if cpu_dtype not in {"float16", "float32"}:
+            raise ValueError("CPU dtype must be float16 or float32.")
+        dtype = torch.float32 if device == "cpu" and cpu_dtype == "float32" else torch.float16
         options: dict = {}
         if device == "cuda" and not is_merged:
             options["quantization_config"] = BitsAndBytesConfig(
@@ -88,15 +93,18 @@ class LocalEngine:
         if device == "cpu":
             torch.set_num_threads(cpu_threads)
         tokenizer = AutoTokenizer.from_pretrained(location, local_files_only=True, trust_remote_code=False)
+        device_map = {"": 0 if device == "cuda" else "cpu"}
         model = AutoModelForCausalLM.from_pretrained(
             location, local_files_only=True, trust_remote_code=False, dtype=dtype,
-            low_cpu_mem_usage=True, device_map={"": 0 if device == "cuda" else "cpu"},
+            low_cpu_mem_usage=True, device_map=device_map, use_safetensors=True,
             attn_implementation="sdpa", **options,
         )
         if manifest is not None and not is_merged:
             from peft import PeftModel  # type: ignore[import-not-found]
 
-            model = PeftModel.from_pretrained(model, artifact, is_trainable=False, local_files_only=True)
+            model = PeftModel.from_pretrained(
+                model, artifact, is_trainable=False, local_files_only=True, device_map=device_map,
+            )
         model.eval()
         name = identity(manifest) if manifest else "qwen2.5-1.5b-base-" + base_pin()["revision"][:12]
         return cls(model, tokenizer, torch, name, context, max_new_tokens)

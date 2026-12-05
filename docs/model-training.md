@@ -23,3 +23,15 @@ $scdModelPy = '.idea-lab-data/p5-venv/Scripts/python.exe'
 Open [the reproducible notebook](../notebooks/m10-qlora.ipynb) in Colab if the local GPU is unsuitable. Select a free GPU runtime and run all cells. The first code cell checks CUDA and stops before downloading if no GPU is assigned. It uses the notebook runtime's GPU PyTorch and records its version. Download the adapter and evaluation ZIP when it finishes, then place the `adapter` and `eval` folders under `.idea-lab-data/m10`. The notebook can retain the large merged weights in the transient runtime while the small adapter is transferred. Reproduce the merge locally with the command above if the notebook artifact is unavailable. Cloud quota and availability require the student's own session.
 
 The intended local artifact paths are `.idea-lab-data/m10/base`, `adapter` and `merged` under that root. A completed run writes `m10-manifest.json` and `training.jsonl`. Merge reloads the verified adapter, performs a safe PEFT merge into half-precision weights, retains the base license, and verifies the resulting files. Keep weights outside ordinary Git and publish a release or model registry artifact only after verifying the manifest, license and applicable permission. The model container mounts verified files and starts offline. Check [evaluation](model-evaluation.md) for actual run status and [M10 serving](scoring-model-api.md) for deployment.
+
+## Local QLoRA pilot
+
+On 2026-12-05, CUDA 11.8 and PyTorch `2.7.1+cu118` ran on the Quadro P2000. The first launch exposed a dtype mismatch between the final Qwen normalization and the tied output head. The corrected job kept the frozen model weights in their loaded precision, checkpointed activations, and completed 16 AdamW updates on 32 of 300 training candidates in 207.22 seconds. It trained 1,089,536 parameters and used up to 785 tokens in the encoded data. The remaining settings match the default except accumulation 2 and validation on the same eight examples before and after the update.
+
+```powershell
+& $scdModelPy -m jobs.scoring_model.train --output .idea-lab-data/m10/adapter --max-steps 16 --accumulation 2 --validation-examples 8
+```
+
+The first, final and mean step training losses were 1.39130, 0.78658 and 0.97354. Validation loss moved from 1.20601 to 0.67719. CUDA peak allocated memory was 1.32 GiB and peak reserved memory was 1.36 GiB. Sampled process RSS peaked at 416 MiB. The 4,372,840-byte adapter is stored in `.idea-lab-data/m10/adapter/adapter_model.safetensors`. Its SHA-256 is `e33dda021dc069ec499c8086c877aa78f3ea082dfe0c7ce5eb4d70a198781410`. The pilot used unreviewed synthetic candidates. Use the full-epoch command after student contributions and rubric adjudication.
+
+The pilot reloaded for GPU generation. PEFT merged it into two verified float16 SafeTensors shards totaling 3,087,466,592 bytes in `.idea-lab-data/m10/merged`. The serving ID is `qwen2.5-1.5b-m10-merged-e33dda021dc069ec`. [Adapter manifest](../data/m10/runs/p2000-pilot/adapter-manifest.json) · [Loss trace](../data/m10/runs/p2000-pilot/training.jsonl) · [Merged manifest and checksums](../data/m10/runs/p2000-pilot/merged-manifest.json)
