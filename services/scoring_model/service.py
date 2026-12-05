@@ -159,7 +159,7 @@ class Scoring:
                     break
                 except ValueError:
                     continue
-                except (RuntimeError, TimeoutError, OSError):
+                except (RuntimeError, TimeoutError, OSError, TypeError):
                     break
         if self.fallback is None:
             return abstain("A valid local score was unavailable and hosted inference is disabled.", "no_valid_local_score")

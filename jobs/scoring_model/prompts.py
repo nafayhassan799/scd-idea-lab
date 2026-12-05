@@ -96,6 +96,33 @@ def messages(task: RubricTask, rubric: dict, *, corrective: bool = False,
     return [{"role": "system", "content": instruction}, {"role": "user", "content": content}]
 
 
+def fit_messages(prompt: list[dict[str, str]], tokenizer: Any, input_budget: int) -> list[dict[str, str]]:
+    """Fit exact tokenizer output without dropping qualifying citations or editing quotations."""
+    if input_budget <= 0:
+        raise PromptTooLong("No model context remains after reserving output tokens.")
+
+    def length(value: list[dict[str, str]]) -> int:
+        return len(tokenizer.apply_chat_template(value, tokenize=True, add_generation_prompt=True))
+
+    if length(prompt) <= input_budget:
+        return prompt
+    data = json.loads(prompt[-1]["content"])
+    records = data.get("records")
+    if not isinstance(records, list):
+        raise TypeError("Scoring prompt has no evidence records.")
+    # Remove only exact same-origin duplicates of admissible text; other
+    # non-admissible records might be counterevidence and must stay visible.
+    admitted = {(r["source"], r["origin"], r["quote"]) for r in records if r["admissible"]}
+    kept = [r for r in records if r["admissible"] or (r["source"], r["origin"], r["quote"]) not in admitted]
+    if len(kept) < len(records):
+        data["records"] = kept
+        content = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e")
+        compact = [*prompt[:-1], {**prompt[-1], "content": content}]
+        if length(compact) <= input_budget:
+            return compact
+    raise PromptTooLong("Admissible evidence exceeds the model context window.")
+
+
 def target_text(decision: BackendDecision) -> str:
     return json.dumps(decision.model_dump(mode="json", exclude={"model", "schema_version"}),
                       ensure_ascii=False, separators=(",", ":"))
