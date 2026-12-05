@@ -96,4 +96,5 @@ jobs:
       - run: kubectl apply -f k8s/namespace.yaml
       - run: kubectl apply --dry-run=server --validate=strict -k k8s
       - run: kubectl apply --dry-run=server --validate=strict -k k8s/trends
+      - run: kubectl apply --dry-run=server --validate=strict -k k8s/validation
       - run: kubectl -n idea-validator create --dry-run=server --validate=strict -f k8s/jobs/kb-ingestion.yaml

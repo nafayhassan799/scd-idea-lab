@@ -4,3 +4,9 @@ namespace: idea-validator
 resources:
   - validation.yaml
   - network-policies.yaml
+configMapGenerator:
+  - name: live-validation
+    literals:
+      - scorer-url=http://validation:8000
+generatorOptions:
+  disableNameSuffixHash: true

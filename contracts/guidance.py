@@ -35,12 +35,13 @@ class GuidedBudget(Contract):
     def approval_needed(self) -> "GuidedBudget":
         if not self.exceeded_fields():
             raise ValueError(
-                "The guided recorded scenario must cross a configured budget limit."
+                "The proposed search must cross a configured budget limit."
             )
         return self
 
 
 class Guidance(Contract):
+    mode: Literal["recorded", "live"] = "recorded"
     budget: GuidedBudget
     audience: Audience | None = None
     approval: Approval | None = None

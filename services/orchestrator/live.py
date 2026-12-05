@@ -1,0 +1,137 @@
+"""Coordinate bounded public search and real evidence scoring for a saved run."""
+
+import asyncio
+from dataclasses import dataclass
+from os import environ
+
+import httpx2
+
+from contracts.guidance import GuidedBudget, Usage
+from contracts.scouting import BudgetRequest, BudgetStatus, FetchResponse, NpmSearch
+from contracts.validation import ValidateInput
+from contracts.validation_scoring import (
+    EvidenceRequest,
+    Proposal,
+    ValidationRequest,
+    ValidationResponse,
+)
+from contracts.verdict import Abstention, Dimension, VerdictRequest
+from services.orchestrator.repository import Claim, PostgresRuns
+from services.source_api import valid_token
+
+LIVE_BUDGET = GuidedBudget(
+    version="live-npm-v1",
+    limit=Usage(pages=0, steps=0, tokens=0, cost_cents=0),
+    search=Usage(pages=2, steps=1, tokens=0, cost_cents=0),
+)
+
+
+@dataclass(frozen=True)
+class LiveServices:
+    scorer: str
+    score_token: str
+    tools: str
+    budget_token: str
+    fetch_token: str
+
+    @classmethod
+    def configured(cls) -> "LiveServices | None":
+        scorer = environ.get("VALIDATION_SCORER_URL")
+        if not scorer:
+            return None
+        settings = cls(
+            scorer, environ.get("VALIDATION_API_TOKEN", ""), environ.get("TOOLS_API_URL", "http://tools:8000"),
+            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""),
+        )
+        if not all(valid_token(token) for token in (settings.score_token, settings.budget_token, settings.fetch_token)):
+            raise ValueError("Live validation requires scorer, budget and fetch credentials.")
+        return settings
+
+    async def scout(
+        self, client: httpx2.AsyncClient, repository: PostgresRuns, claim: Claim,
+    ) -> None:
+        assert claim.live and claim.live.public_search
+        scope = claim.live.scoring_request.scope
+        auth = {"Authorization": f"Bearer {self.budget_token}"}
+        message = "The public search did not return usable records. Scoring proceeds from the knowledge index."
+        usage = None
+        try:
+            async with asyncio.timeout(16):
+                response = await client.put(
+                    f"{self.tools}/budgets", headers=auth,
+                    json=BudgetRequest(scope=scope, pages=0, steps=0).model_dump(mode="json"),
+                )
+                response.raise_for_status()
+                approved = BudgetRequest(
+                    scope=scope, approval_id=scope.id,
+                    pages=LIVE_BUDGET.search.pages, steps=LIVE_BUDGET.search.steps,
+                )
+                response = await client.put(
+                    f"{self.tools}/budgets", headers=auth, json=approved.model_dump(mode="json"),
+                )
+                response.raise_for_status()
+                admitted = BudgetStatus.model_validate_json(response.content)
+                if admitted.scope != scope or admitted.approval_id != scope.id:
+                    raise ValueError("M5 did not confirm the approved limits.")
+                operation = NpmSearch(
+                    operation="npm_search", scope=scope, parent_step="live-validate",
+                    query=claim.live.public_search, limit=6, tier="deep",
+                )
+                response = await client.post(
+                    f"{self.tools}/fetch", headers={"Authorization": f"Bearer {self.fetch_token}"},
+                    json=operation.model_dump(mode="json"),
+                )
+                response.raise_for_status()
+                records = FetchResponse.model_validate_json(response.content)
+                if records.scope != scope or records.source != "npm":
+                    raise ValueError("M5 returned an unexpected public search result.")
+                message = f"Public npm search returned {len(records.records)} {records.status} records. Scoring uses the knowledge index."
+                response = await client.put(
+                    f"{self.tools}/budgets", headers=auth, json=approved.model_dump(mode="json"),
+                )
+                response.raise_for_status()
+                counters = BudgetStatus.model_validate_json(response.content)
+                if counters.scope == scope:
+                    usage = Usage(pages=counters.pages_used, steps=counters.steps_used, tokens=0, cost_cents=0)
+        except (httpx2.HTTPError, TimeoutError, ValueError):
+            pass
+        await repository.live_event(claim, "tool_layer", message, "POST /fetch", usage)
+
+    async def score(self, client: httpx2.AsyncClient, request: ValidationRequest) -> ValidationResponse:
+        async with asyncio.timeout(15):
+            for attempt in range(2):
+                response = await client.post(
+                    f"{self.scorer}/validate", headers={"Authorization": f"Bearer {self.score_token}"},
+                    json=request.model_dump(mode="json"),
+                )
+                if response.status_code != 409 or attempt:
+                    response.raise_for_status()
+                    break
+        result = ValidationResponse.model_validate_json(response.content)
+        scores = result.verdict_request
+        if (
+            result.scope != request.scope or scores.run_id != request.scope.id
+            or scores.idea_id != request.idea.idea_id or scores.version != request.idea.version
+            or scores.profile != request.profile
+        ):
+            raise ValueError("Scoring identifiers do not match the saved run.")
+        return result
+
+
+def requests(body: ValidateInput, run_id: str) -> tuple[VerdictRequest, ValidationRequest]:
+    assert body.live is not None
+    idea = Proposal(
+        idea_id=f"idea-{run_id}", version=1, title=body.title, summary=body.idea,
+        audience=body.live.audience, core_features=[body.live.feature],
+    )
+    queries = list(dict.fromkeys([body.live.feature, body.live.public_search or body.title]))
+    scoring = ValidationRequest.model_validate({
+        "scope": {"kind": "run", "id": run_id}, "parent_step": "live-validate",
+        "idea": idea, "profile": body.profile, "evidence": EvidenceRequest(retrieval_queries=queries),
+    })
+    placeholder = VerdictRequest(
+        run_id=run_id, idea_id=idea.idea_id, version=1, profile=body.profile, evidence=[],
+        scores=[Abstention(status="abstained", dimension=d, reason="Live scoring is pending.",
+                            rubric_version="pending") for d in Dimension],
+    )
+    return placeholder, scoring

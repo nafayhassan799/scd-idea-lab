@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from json import dumps
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
@@ -21,6 +22,7 @@ from contracts.guidance import Approval, Audience, GuidedBudget, Usage
 from contracts.validation import (
     RecordedFixture,
     RunEvent,
+    RunFixture,
     RunHistory,
     RunSnapshot,
     RunStatus,
@@ -28,6 +30,7 @@ from contracts.validation import (
     RunWhatIfContext,
     VerdictCacheStatus,
 )
+from contracts.validation_scoring import ValidationRequest, ValidationResponse
 from contracts.verdict import Decision, Dimension, VerdictRequest, VerdictResponse
 from services.orchestrator.discovery import ValidationCandidate
 from services.orchestrator.guidance import recorded_search
@@ -35,7 +38,7 @@ from services.orchestrator.guidance import recorded_search
 MIGRATIONS = Path(__file__).with_name("migrations")
 SUMMARY = "id AS run_id, idea_id, idea_version AS version, title, status, profile_version, created_at, updated_at"
 GUIDANCE = (
-    "(SELECT jsonb_build_object('budget', budget, 'audience', audience, 'approval', approval) "
+    "(SELECT jsonb_build_object('budget', budget, 'audience', audience, 'approval', approval, 'mode', mode) "
     "FROM validation_guidance WHERE run_id = validation_runs.id) AS guidance"
 )
 RANK = {
@@ -59,11 +62,20 @@ def page(rows: list[DictRow], limit: int, offset: int) -> RunHistory:
 
 
 @dataclass(frozen=True)
+class LiveClaim:
+    scoring_request: ValidationRequest
+    public_search: str | None
+    approval: Approval | None
+    scoring_result: ValidationResponse | None
+
+
+@dataclass(frozen=True)
 class Claim:
     run_id: UUID
     lease_id: UUID
     attempts: int
     request: VerdictRequest
+    live: LiveClaim | None = None
 
 
 class GuidanceConflict(Exception):
@@ -130,6 +142,29 @@ class PostgresRuns:
                 (UUID(request.run_id), Jsonb(budget.model_dump(mode="json"))),
             )
 
+    async def enqueue_live(
+        self, title: str, idea: str, request: VerdictRequest, scoring: ValidationRequest,
+        public_search: str | None, budget: GuidedBudget,
+    ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
+        status: Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL] = (
+            RunStatus.WAITING_APPROVAL if public_search else RunStatus.QUEUED
+        )
+        run_id = UUID(request.run_id)
+        async with self.pool.connection() as connection:
+            await self.insert_run(
+                connection, title, idea, request, "live", status=status,
+                message="Approve the optional public npm search." if public_search else "Live validation queued.",
+            )
+            await connection.execute(
+                "INSERT INTO live_validation (run_id, scoring_request, public_search) VALUES (%s, %s, %s)",
+                (run_id, Jsonb(scoring.model_dump(mode="json")), public_search),
+            )
+            await connection.execute(
+                "INSERT INTO validation_guidance (run_id, budget, mode) VALUES (%s, %s, 'live')",
+                (run_id, Jsonb(budget.model_dump(mode="json"))),
+            )
+        return status
+
     @staticmethod
     async def lock_guidance(
         connection: AsyncConnection[DictRow],
@@ -146,7 +181,7 @@ class PostgresRuns:
             return None
         guidance = await (
             await connection.execute(
-                "SELECT budget, audience, approval FROM validation_guidance WHERE run_id = %s",
+                "SELECT budget, audience, approval, mode FROM validation_guidance WHERE run_id = %s",
                 (run_id,),
             )
         ).fetchone()
@@ -191,7 +226,7 @@ class PostgresRuns:
         run_id: UUID,
         owner: UUID,
         decision: Approval,
-        recorded: VerdictRequest,
+        recorded: VerdictRequest | None,
     ) -> bool:
         async with self.pool.connection() as connection:
             row = await self.lock_guidance(connection, run_id, owner)
@@ -201,10 +236,19 @@ class PostgresRuns:
                 return True
             if row["status"] != RunStatus.WAITING_APPROVAL:
                 raise GuidanceConflict("This run is not waiting for a budget decision.")
+            if row["mode"] == "recorded" and recorded is None:
+                raise GuidanceConflict("Recorded validation is disabled.")
             await connection.execute(
                 "UPDATE validation_guidance SET approval = %s WHERE run_id = %s",
                 (decision, run_id),
             )
+            if row["mode"] == "live":
+                await self.advance_guidance(
+                    connection, run_id, RunStatus.QUEUED,
+                    "Public search approved." if decision == "approve"
+                    else "Public search declined. Scoring uses the indexed evidence.",
+                )
+                return True
             if decision == "decline":
                 await self.advance_guidance(
                     connection,
@@ -215,6 +259,7 @@ class PostgresRuns:
                 )
                 return True
 
+            assert recorded is not None
             budget = GuidedBudget.model_validate(row["budget"])
             revised = recorded_search(
                 VerdictRequest.model_validate(row["request"]), recorded
@@ -472,7 +517,7 @@ class PostgresRuns:
         title: str,
         idea: str,
         request: VerdictRequest,
-        fixture: RecordedFixture,
+        fixture: RunFixture,
         *,
         message: str | None = None,
         agent: str = "orchestrator",
@@ -527,14 +572,29 @@ class PostgresRuns:
                     "WHERE status = 'queued' OR (status = 'running' AND lease_until <= now()) "
                     "ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
                     "UPDATE validation_runs r SET status = 'running', lease_id = %s, "
-                    "lease_until = now() + interval '30 seconds', attempts = r.attempts + 1, "
+                    "lease_until = now() + CASE WHEN r.fixture = 'live' THEN interval '60 seconds' "
+                    "ELSE interval '30 seconds' END, attempts = r.attempts + 1, "
                     "event_count = r.event_count + 1, updated_at = now() FROM next WHERE r.id = next.id "
-                    "RETURNING r.id, r.request, r.attempts, r.event_count",
+                    "RETURNING r.id, r.request, r.attempts, r.event_count, r.fixture",
                     (lease_id,),
                 )
             ).fetchone()
             if row is None:
                 return None
+            live = None
+            if row["fixture"] == "live":
+                details = await (await connection.execute(
+                    "SELECT l.scoring_request, l.public_search, l.scoring_result, g.approval "
+                    "FROM live_validation l JOIN validation_guidance g USING (run_id) WHERE l.run_id = %s",
+                    (row["id"],),
+                )).fetchone()
+                assert details is not None
+                live = LiveClaim(
+                    ValidationRequest.model_validate(details["scoring_request"]), details["public_search"],
+                    details["approval"],
+                    ValidationResponse.model_validate(details["scoring_result"]) if details["scoring_result"] else None,
+                )
+            message = "Loaded live validation inputs." if live else "Loaded recorded evidence and scores."
             await self.add_event(
                 connection,
                 row["id"],
@@ -543,13 +603,14 @@ class PostgresRuns:
                 "orchestrator",
                 "Recovered an interrupted validation."
                 if row["attempts"] > 1
-                else "Loaded recorded evidence and scores.",
+                else message,
             )
         return Claim(
             row["id"],
             lease_id,
             row["attempts"],
             VerdictRequest.model_validate(row["request"]),
+            live,
         )
 
     async def snapshot(self, run_id: UUID, owner_id: UUID) -> RunSnapshot | None:
@@ -648,10 +709,47 @@ class PostgresRuns:
                 row["event_count"],
                 RunStatus.RUNNING,
                 "verdict",
-                "Evaluating the recorded scores.",
+                "Evaluating the live scores." if claim.live else "Evaluating the recorded scores.",
                 tool="POST /verdict",
             )
         return True
+
+    async def start_live_scout(self, claim: Claim) -> bool:
+        async with self.pool.connection() as connection:
+            cursor = await connection.execute(
+                "UPDATE live_validation l SET scout_started = true FROM validation_runs r "
+                "WHERE l.run_id = r.id AND r.id = %s AND r.lease_id = %s AND r.lease_until > now() "
+                "AND NOT l.scout_started",
+                (claim.run_id, claim.lease_id),
+            )
+            return cursor.rowcount == 1
+
+    async def save_live_scores(self, claim: Claim, result: ValidationResponse, request: VerdictRequest) -> bool:
+        async with self.pool.connection() as connection:
+            cursor = await connection.execute(
+                "UPDATE validation_runs SET request = %s WHERE id = %s AND lease_id = %s AND lease_until > now()",
+                (Jsonb(request.model_dump(mode="json")), claim.run_id, claim.lease_id),
+            )
+            if cursor.rowcount != 1:
+                return False
+            await connection.execute(
+                "UPDATE live_validation SET scoring_result = %s WHERE run_id = %s",
+                (Jsonb(result.model_dump(mode="json")), claim.run_id),
+            )
+            return True
+
+    async def live_event(self, claim: Claim, agent: str, message: str, tool: str, usage: Usage | None = None) -> None:
+        async with self.pool.connection() as connection:
+            row = await (await connection.execute(
+                "UPDATE validation_runs SET event_count = event_count + 1, updated_at = now() "
+                "WHERE id = %s AND lease_id = %s AND lease_until > now() RETURNING event_count",
+                (claim.run_id, claim.lease_id),
+            )).fetchone()
+            if row:
+                await self.add_event(
+                    connection, claim.run_id, row["event_count"], RunStatus.RUNNING,
+                    agent, message, tool=tool, live_usage=usage,
+                )
 
     async def finish(
         self,
@@ -704,6 +802,7 @@ class PostgresRuns:
         *,
         tool: str | None = None,
         recorded_usage: Usage | None = None,
+        live_usage: Usage | None = None,
         duration_ms: float | None = None,
         verdict_cache: VerdictCacheStatus | None = None,
     ) -> None:
@@ -715,6 +814,7 @@ class PostgresRuns:
             message=message,
             tool=tool,
             recorded_usage=recorded_usage,
+            live_usage=live_usage,
             duration_ms=duration_ms,
             verdict_cache=verdict_cache,
         )

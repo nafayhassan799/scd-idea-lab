@@ -36,6 +36,8 @@ from contracts.verdict import Dimension, VerdictRequest, VerdictResponse
 from services.orchestrator import challenges as claim_review
 from services.orchestrator.discovery import discover as plan_discovery
 from services.orchestrator.guidance import recorded_budget
+from services.orchestrator.live import LIVE_BUDGET, LiveServices
+from services.orchestrator.live import requests as live_requests
 from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns
 from services.orchestrator.revisions import (
     RecordedRevision,
@@ -61,13 +63,36 @@ async def evaluate_claim(
     repository: PostgresRuns,
     client: httpx2.AsyncClient,
     claim: Claim,
+    live_services: LiveServices | None = None,
+    live_client: httpx2.AsyncClient | None = None,
 ) -> None:
     if claim.attempts > 3:
         await repository.finish(claim, "Validation was interrupted three times.")
         return
+    request = claim.request
+    if claim.live:
+        if live_services is None or live_client is None:
+            await repository.finish(claim, "Live validation is unavailable.")
+            return
+        if claim.live.approval == "approve" and claim.live.public_search and await repository.start_live_scout(claim):
+            await live_services.scout(live_client, repository, claim)
+        if claim.live.scoring_result is None:
+            try:
+                await repository.live_event(
+                    claim, "validation_scorers", "Retrieving and scoring verified indexed evidence.", "M9 POST /validate",
+                )
+                scored = await live_services.score(live_client, claim.live.scoring_request)
+            except (httpx2.HTTPError, TimeoutError, ValueError):
+                await repository.finish(claim, "The live scorer did not return a usable result.")
+                return
+            request = scored.verdict_request.model_copy(update={"idea_fingerprint": claim.request.idea_fingerprint})
+            if not await repository.save_live_scores(claim, scored, request):
+                return
+            await repository.live_event(
+                claim, "validation_scorers", f"M9 verified {len(request.evidence)} indexed citations.", "M9 POST /validate",
+            )
     if not await repository.record_tool_call(claim):
         return
-    request = claim.request
     started = perf_counter()
     try:
         async with asyncio.timeout(12):
@@ -103,12 +128,15 @@ async def evaluate_claim(
     )
 
 
-async def process_queue(repository: PostgresRuns, client: httpx2.AsyncClient) -> None:
+async def process_queue(
+    repository: PostgresRuns, client: httpx2.AsyncClient,
+    live_services: LiveServices | None = None, live_client: httpx2.AsyncClient | None = None,
+) -> None:
     while True:
         try:
             claim = await repository.claim()
             if claim:
-                await evaluate_claim(repository, client, claim)
+                await evaluate_claim(repository, client, claim, live_services, live_client)
                 continue
         except (OperationalError, PoolTimeout):
             LOGGER.warning("Run worker temporarily lost its database connection.")
@@ -145,6 +173,7 @@ def create_app(
                 (FIXTURES / "portfolio-narrowed.json").read_text(encoding="utf-8")
             )
         database = database_url or environ.get("DATABASE_URL")
+        live_services = LiveServices.configured()
         if not database and not environ.get("PGHOST"):
             raise RuntimeError(
                 "DATABASE_URL or PGHOST is required for the orchestrator."
@@ -167,14 +196,16 @@ def create_app(
                 httpx2.AsyncClient(
                     base_url=ideation_url, timeout=5, trust_env=False
                 ) as ideation,
+                httpx2.AsyncClient(timeout=14, trust_env=False) as live_client,
             ):
                 application.state.verdict_client = client
                 application.state.critic_client = critic
                 application.state.ideation_client = ideation
                 application.state.repository = repository
+                application.state.live_services = live_services
                 worker = (
-                    asyncio.create_task(process_queue(repository, client))
-                    if enabled
+                    asyncio.create_task(process_queue(repository, client, live_services, live_client))
+                    if enabled or live_services
                     else None
                 )
                 try:
@@ -227,9 +258,9 @@ def create_app(
 
     @application.get("/ready")
     async def ready() -> dict[str, str]:
-        if not fixtures:
+        if not fixtures and not application.state.live_services:
             raise HTTPException(
-                status_code=503, detail="Recorded validation is disabled."
+                status_code=503, detail="Validation is disabled."
             )
         client: httpx2.AsyncClient = application.state.verdict_client
         critic: httpx2.AsyncClient = application.state.critic_client
@@ -243,19 +274,26 @@ def create_app(
             raise HTTPException(
                 status_code=503, detail="Validation is unavailable."
             ) from error
-        return {"status": "ready", "mode": "recorded"}
+        return {"status": "ready", "mode": "recorded" if fixtures else "live"}
 
     @application.post("/validate", status_code=202)
     async def validate(body: ValidateInput, owner: OwnerId) -> RunStarted:
-        if not fixtures:
-            raise HTTPException(
-                status_code=503, detail="Recorded validation is disabled."
-            )
         if body.profile.user_id != str(owner):
             raise HTTPException(
                 status_code=422, detail="Profile does not belong to the run owner."
             )
         run_id = uuid4().hex
+        if body.fixture == "live":
+            if not application.state.live_services or body.live is None:
+                raise HTTPException(status_code=503, detail="Live validation is disabled.")
+            try:
+                request, scoring = live_requests(body, run_id)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail="The idea or saved profile exceeds live scoring limits.") from error
+            status = await store().enqueue_live(body.title, body.idea, request, scoring, body.live.public_search, LIVE_BUDGET)
+            return RunStarted(run_id=run_id, idea_id=request.idea_id, version=1, status=status)
+        if not fixtures:
+            raise HTTPException(status_code=503, detail="Recorded validation is disabled.")
         guided = body.fixture == "guided-evidence"
         request = fixtures["thin-evidence" if guided else body.fixture].model_copy(
             update={
@@ -407,6 +445,8 @@ def create_app(
         idea_id: IdeaPath, body: ChallengeDraft, owner: OwnerId
     ) -> CompletedChallenge:
         base = await find_idea(idea_id, owner)
+        if base.fixture == "live":
+            raise HTTPException(status_code=409, detail="Live claim review is unavailable.")
         stored = await store().challenge(
             UUID(idea_id.removeprefix("idea-")),
             owner,
@@ -473,13 +513,13 @@ def create_app(
     async def approve(
         run_id: UUID, owner: OwnerId, body: BudgetDecision
     ) -> RunSnapshot:
-        if not fixtures:
+        if not fixtures and not application.state.live_services:
             raise HTTPException(
                 status_code=503, detail="Recorded validation is disabled."
             )
         try:
             if not await store().approve(
-                run_id, owner, body.decision, fixtures["portfolio"]
+                run_id, owner, body.decision, fixtures.get("portfolio")
             ):
                 raise HTTPException(status_code=404, detail="Run not found.")
         except GuidanceConflict as error:

@@ -40,6 +40,30 @@ spec:
               value: http://ideation:8000
             - name: VALIDATION_FIXTURE_MODE
               value: "1"
+            - name: VALIDATION_SCORER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: live-validation
+                  key: scorer-url
+                  optional: true
+            - name: VALIDATION_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: validation-api-credentials
+                  key: token
+                  optional: true
+            - name: TOOLS_BUDGET_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-budget-credentials
+                  key: token
+                  optional: true
+            - name: TOOLS_FETCH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-fetch-credentials
+                  key: token
+                  optional: true
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:

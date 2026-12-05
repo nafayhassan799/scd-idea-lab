@@ -174,7 +174,7 @@ function ValidateScreen({ profile, profileError, api, token, runId, onRun, goPro
     {run?.result && <Verdict run={run} offer={choices?.idea_id === idea ? choices : null}
       applying={applying} whatIfError={whatIfError} apply={apply} compare={compare}
       reviews={reviewState.runId === reviewedRunId ? reviewState.items : []}
-      challenge={challenge} reviewing={reviewing} challengeError={challengeError}
+      challenge={run.guidance?.mode === 'live' ? null : challenge} reviewing={reviewing} challengeError={challengeError}
       openRun={(id) => { onRun(id); window.scrollTo({ top: 0, behavior: 'instant' }); }} />}
   </>;
 }
