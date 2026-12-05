@@ -5,6 +5,7 @@ pipeline {
         timestamps()
         timeout(time: 45, unit: 'MINUTES')
         disableConcurrentBuilds()
+        skipDefaultCheckout()
     }
     triggers { cron('H 2 * * *') }
     environment {
@@ -16,7 +17,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
-                sh 'git rev-parse HEAD > evaluation-revision.txt; test -z "$(git status --porcelain)"'
+                sh 'git diff --exit-code; git diff --cached --exit-code; git rev-parse HEAD > evaluation-revision.txt'
             }
         }
         stage('Environment and disposable database') {
