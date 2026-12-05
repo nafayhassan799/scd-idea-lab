@@ -17,7 +17,11 @@ pipeline {
     stages {
         stage('Checkout and verify commit') {
             steps {
-                checkout scm
+                script {
+                    def revision = checkout scm
+                    env.GIT_COMMIT = revision.GIT_COMMIT
+                    if (!env.GIT_COMMIT) { error('SCM checkout did not return a commit SHA') }
+                }
                 sh '''set -eu
                     git diff --exit-code
                     git diff --cached --exit-code
