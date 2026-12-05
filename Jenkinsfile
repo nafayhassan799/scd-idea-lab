@@ -107,7 +107,7 @@ pipeline {
                         withEnv(["IMAGE_NAME=${image.name}"]) {
                             sh '''set -eu
                                 docker run --rm --memory 768m -v /var/run/docker.sock:/var/run/docker.sock \
-                                  -v idea-lab-p7-trivy-cache:/root/.cache/ \
+                                  -v idea-lab-p7-trivy-cache-v2:/root/.cache/ \
                                   aquasec/trivy@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
                                   image --no-progress --scanners vuln --severity CRITICAL --exit-code 1 --format json \
                                   "localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT" > "${RESULTS_DIR}/trivy-$IMAGE_NAME.json"

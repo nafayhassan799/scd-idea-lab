@@ -8,6 +8,8 @@ Jenkins job `phase7-nightly-evaluation` loads `Jenkinsfile.evaluation` from the 
 
 Jenkins job `phase7-delivery` loads the main `Jenkinsfile`. It is incomplete and has not produced a successful delivery. The pipeline includes a disposable `INJECT_FAILURE` fixture option, sequential image builds, strict critical vulnerability scanning, image pushes and a deployment path that requires the workloads to exist first. The failure demonstration, digest checks, rollout recovery and successful end-to-end run still need to be verified. Do not treat either failed delivery build as a deployment.
 
-Both pipelines initialize `p7-results/<job>/<build>/` before checkout and archive only that build's directory. Rollback is guarded until initialization succeeds and reads only that build's deployment record. The reused-workspace failure regression still needs to be run in Jenkins after Docker storage is healthy; source review is not a substitute for the demonstration. Build-local results and `.venv-ci` are excluded from Git and Docker build contexts.
+Both pipelines initialize `p7-results/<job>/<build>/` before checkout and archive only that build's directory. Rollback is guarded until initialization succeeds and reads only that build's deployment record. Build-local results and `.venv-ci` are excluded from Git and Docker build contexts.
+
+After storage recovery, delivery build 4 exercised the reused-workspace regression and the corrected controlled false-GO gate: the job failed, archived only build 4 files, skipped deployment and ran no rollback command. The trusted agent was also given the Docker Buildx client; the image recipe records that dependency for a future rebuild. The pipeline uses a fresh scanner cache volume because the previous cache produced a SIGBUS. See the progress record for the exact limitations.
 
 See [Phase 7 progress](phase7-progress.md) for actual build results, scanner findings and current limitations.

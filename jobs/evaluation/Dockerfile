@@ -1,4 +1,4 @@
-FROM python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db AS dependencies
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS dependencies
 WORKDIR /build
 COPY services/verdict/requirements.txt ./services/verdict/requirements.txt
 COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
@@ -6,7 +6,7 @@ COPY services/kb/requirements.txt ./services/kb/requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r services/scouts/requirements.txt -r services/kb/requirements.txt \
         PyYAML==6.0.3 psutil==7.1.3
 
-FROM python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin evaluation \
     && install -d -o 10001 -g 10001 /reports
