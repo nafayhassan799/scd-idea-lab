@@ -189,6 +189,9 @@ pipeline {
                     kubectl --context idea-lab-p7 -n idea-validator apply -f ${RESULTS_DIR}/evaluation-job.yaml
                     kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
                     kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > ${RESULTS_DIR}/evaluation-job.log
+                    kubectl --context idea-lab-p7 -n idea-validator create configmap phase7-delivery-images \
+                      --from-literal="evaluation=$EVAL_IMAGE" --from-literal="revision=$GIT_COMMIT" \
+                      --dry-run=client -o yaml | kubectl --context idea-lab-p7 -n idea-validator apply -f -
                 '''
             }
         }
