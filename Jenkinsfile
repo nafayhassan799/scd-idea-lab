@@ -137,15 +137,16 @@ pipeline {
             steps {
                 // Fail before changing anything unless all integration workloads exist.
                 sh '''set -eu
-                    for name in tools scouts kb trends validation model; do kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" >/dev/null; done
+                    for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do kubectl --context idea-lab-p7 -n idea-validator get "$workload" >/dev/null; done
                     : > ${RESULTS_DIR}/changed-deployments.txt
-                    for name in tools scouts kb trends validation model; do
+                    for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do
+                        name=${workload#*/}
                         ref=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-$name.txt")
-                        kubectl --context idea-lab-p7 -n idea-validator get deployment "$name" -o json > "${RESULTS_DIR}/before-$name.json"
+                        kubectl --context idea-lab-p7 -n idea-validator get "$workload" -o json > "${RESULTS_DIR}/before-$name.json"
                         current=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["template"]["spec"]["containers"] if c["name"]=="app"))' "${RESULTS_DIR}/before-$name.json")
                         if [ "$current" = "$ref" ]; then continue; fi
-                        kubectl --context idea-lab-p7 -n idea-validator set image "deployment/$name" "app=$ref"
-                        printf '%s\\n' "$name" >> ${RESULTS_DIR}/changed-deployments.txt
+                        kubectl --context idea-lab-p7 -n idea-validator set image "$workload" "app=$ref"
+                        printf '%s\\n' "$workload" >> ${RESULTS_DIR}/changed-deployments.txt
                     done
                 '''
             }
@@ -153,8 +154,9 @@ pipeline {
         stage('Rollout and smoke') {
             steps {
                 sh '''set -eu
-                    for name in tools scouts kb trends validation model; do
-                        kubectl --context idea-lab-p7 -n idea-validator rollout status "deployment/$name" --timeout=180s
+                    for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do
+                        name=${workload#*/}
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s
                         kubectl --context idea-lab-p7 -n idea-validator get pods -l "app=$name" -o json > "${RESULTS_DIR}/pods-$name.json"
                         digest=$(sed 's/.*@//' "${RESULTS_DIR}/digest-$name.txt")
                         .venv-ci/bin/python -c 'import json,sys; p=json.load(open(sys.argv[1])); d=sys.argv[2]; assert p["items"] and all(any(s.get("ready") and s.get("imageID", "").endswith(d) for s in x.get("status",{}).get("containerStatuses",[])) for x in p["items"] if not x["metadata"].get("deletionTimestamp"))' "${RESULTS_DIR}/pods-$name.json" "$digest"
@@ -173,9 +175,9 @@ pipeline {
         failure {
             script { if (env.RESULTS_READY == 'true') { sh '''
                 if [ -s ${RESULTS_DIR}/changed-deployments.txt ]; then
-                    tac ${RESULTS_DIR}/changed-deployments.txt | while read -r name; do
-                        kubectl --context idea-lab-p7 -n idea-validator rollout undo "deployment/$name" || echo "Rollback failed: $name"
-                        kubectl --context idea-lab-p7 -n idea-validator rollout status "deployment/$name" --timeout=180s || echo "Rollback not ready: $name"
+                    tac ${RESULTS_DIR}/changed-deployments.txt | while read -r workload; do
+                        kubectl --context idea-lab-p7 -n idea-validator rollout undo "$workload" || echo "Rollback failed: $workload"
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s || echo "Rollback not ready: $workload"
                     done > ${RESULTS_DIR}/rollback.log 2>&1
                 fi
             ''' } }
