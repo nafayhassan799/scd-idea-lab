@@ -8,3 +8,5 @@
 .env
 .env.*
 *.pdf
+.scd-tools
+**/*.sqlite3*
