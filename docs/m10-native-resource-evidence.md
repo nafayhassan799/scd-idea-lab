@@ -1,0 +1,11 @@
+# M10 native context verification and resource investigation
+
+On 2026-12-06, after stopping the project containers, Minikube and Docker Desktop, one monitored offline native CUDA inference used the existing pinned Qwen base and the selected 4-bit QLoRA adapter `adapter-numeric-v2/step-75`. It processed the feasibility task reconstructed from the earlier browser run's stored scoring request and live corpus revision. This is not a new browser run.
+
+The tokenizer measured 1,192 input tokens, exceeding the previous 864-token input budget and fitting the candidate 1,376-token budget. The tuned route returned score 3.0, confidence 0.68, in 35.16 seconds, citing `ev_01e2b08380ba20d39b00bfd9d3bac2c5` and `ev_ff8e4ba6255de8a6909b20ebe3e6617b`. Model identity: `qwen2.5-1.5b-m10-63f44df27a93e5dc`. This is an actual score, not a forced verdict. The result and 27 resource samples are retained locally under `.scd-tools/p7-one-score-*` in the main worktree.
+
+Across those samples, minimum free C: space was 11.59 GiB, minimum free physical RAM 3.15 GiB, minimum free commit capacity 7.58 GiB, page-file allocation stayed at 12,412 MiB, and peak GPU use was 1,579 MiB. The supervisor used D: for temporary files, stopped below 6 GiB free on C: or at low memory, and made only one inference attempt.
+
+The two previous attempts did not have synchronized per-process and file-size measurements, so exact attribution of every byte is unavailable. During the prior work the page-file allocation was observed at 19,042 MiB; after stopping workloads it was approximately 12,440 MiB. Its roughly 6.4 GiB reduction is consistent with substantial page-file growth during memory pressure, but does not prove the complete historical breakdown. Docker's virtual disk remains approximately 49.2 GiB; the C: Hugging Face cache was about 43 KiB. The new controlled inference establishes resource usage for this attempt only.
+
+The tuned route is not the default. A deployed affected image and genuine browser end-to-end score remain pending; the previous browser run had four no-admissible-evidence and two context-budget abstentions. Preserve the former where warranted and retain all M11 gates. No human evaluation or hosted comparison is implied by this result.
