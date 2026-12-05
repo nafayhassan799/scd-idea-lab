@@ -23,7 +23,7 @@ class DiscussionFetchTests(TestCase):
         self.scope = Scope(kind="run", id="discussion-test")
         self.request = GitHubIssue(operation="github_issue", scope=self.scope, repository="calcom/cal.diy",
                                    number=17, topic="scheduling")
-        self.entry = ("github_issue", "calcom/cal.diy#17", "scheduling")
+        self.entry = ("github_issue", "calcom/cal.diy#17", "scheduling", "origin-a")
 
     def fetcher(self, entries=frozenset()):
         return Fetcher(self.store, self.upstream, clock=lambda: 1796500000.0, trace=lambda _: None,
@@ -58,7 +58,7 @@ class DiscussionFetchTests(TestCase):
 
     def test_allowlist_requires_review_and_exact_bounded_entries(self):
         path = self.path / "allowlist.json"
-        entry = {"operation": self.entry[0], "key": self.entry[1], "topic": self.entry[2]}
+        entry = {"operation": self.entry[0], "key": self.entry[1], "topic": self.entry[2], "origin": self.entry[3]}
         path.write_text(json.dumps({"reviewed_by": "", "reviewed_at": "2026-12-05T00:00:00+00:00",
                                     "entries": [entry]}))
         with self.assertRaises(ValueError):
@@ -73,3 +73,15 @@ class DiscussionFetchTests(TestCase):
         batch = SourceBatch(source="github", fetched_at=datetime.now(UTC))
         self.assertNotIn("discussions", batch.model_dump())
         self.assertNotIn("discussions", json.loads(batch.model_dump_json()))
+
+    def test_changed_reviewed_origin_does_not_reuse_an_old_cache_entry(self):
+        self.store.budget(BudgetRequest(scope=self.scope, approval_id="user-approved"))
+        issue = {"number": 17, "html_url": "https://github.com/calcom/cal.diy/issues/17", "title": "Timezones",
+                 "body": "Recurring bookings change time zones and break the schedule.",
+                 "created_at": "2026-01-01T00:00:00Z"}
+        self.upstream.replies["api.github.com"] = [upstream(issue), upstream(issue)]
+        first = self.fetcher(frozenset([self.entry])).fetch(self.request)
+        next_entry = (*self.entry[:3], "origin-b")
+        second = self.fetcher(frozenset([next_entry])).fetch(self.request)
+        self.assertEqual(len(self.upstream.calls), 2)
+        self.assertNotEqual(first.discussions[0].independent_source_id, second.discussions[0].independent_source_id)

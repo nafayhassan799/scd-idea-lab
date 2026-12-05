@@ -42,10 +42,10 @@ class DiscussionIndexTests(TestCase):
         repo = "fixtures/project-" + suffix
         issue = github_issue({"number": 17, "html_url": f"https://github.com/{repo}/issues/17",
                               "title": "Calendar issue", "body": quote,
-                              "created_at": "2026-01-01T00:00:00Z"}, repo, 17, "planning", NOW)
+                              "created_at": "2026-01-01T00:00:00Z"}, repo, 17, "planning", NOW, "origin-a")
         comment_id = int(uuid4().int % (10**10)) + 1
         comment = hn_comment({"id": comment_id, "parent": 1, "type": "comment", "text": quote,
-                              "time": 1767225600}, comment_id, "planning", NOW)
+                              "time": 1767225600}, comment_id, "planning", NOW, "origin-b")
         assert issue and comment
         with connect(DSN) as db:
             before = db.execute("SELECT (SELECT count(*) FROM card) AS cards, "
