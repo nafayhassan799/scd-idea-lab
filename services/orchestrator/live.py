@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from os import environ
+from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import httpx2
 
@@ -29,6 +31,7 @@ from contracts.verdict import (
     ScoredDimension,
     VerdictRequest,
 )
+from services.kb.discussion_policy import DiscussionPolicy
 from services.source_api import valid_token
 
 if TYPE_CHECKING:
@@ -39,6 +42,7 @@ LIVE_BUDGET = GuidedBudget(
     limit=Usage(pages=0, steps=0, tokens=0, cost_cents=0),
     search=Usage(pages=2, steps=1, tokens=0, cost_cents=0),
 )
+DISCUSSION_COLLECTION_SECONDS = 90
 
 
 @dataclass(frozen=True)
@@ -49,11 +53,15 @@ class LiveServices:
     budget_token: str
     fetch_token: str
     score_seconds: float = 15
+    discussion_write_token: str = ""
+    kb_url: str = "http://kb:8000"
+    discussion_policy: DiscussionPolicy | None = None
 
     @property
     def lease_seconds(self) -> float:
         # Allow the optional M5 search, the M11 call and persistence within one lease.
-        return max(60, self.score_seconds + 45)
+        collection = DISCUSSION_COLLECTION_SECONDS if self.discussion_policy is not None else 0
+        return max(60, self.score_seconds + 45) + collection
 
     @classmethod
     def configured(cls) -> LiveServices | None:
@@ -68,12 +76,36 @@ class LiveServices:
                 raise ValueError("Live model scoring requires a worker deadline of 5 to 120 seconds.")
             # Allow evidence verification, including a retry if the index changes.
             score_seconds = worker_deadline + 20
+        discussion_enabled = environ.get("DISCUSSION_COLLECTION_ENABLED") == "1"
+        policy = None
+        if discussion_enabled:
+            policy_path = environ.get("DISCUSSION_POLICY", "")
+            if not policy_path:
+                raise ValueError("Discussion collection requires a reviewed source policy.")
+            policy = DiscussionPolicy.load(Path(policy_path))
         settings = cls(
             scorer, environ.get("VALIDATION_API_TOKEN", ""), environ.get("TOOLS_API_URL", "http://tools:8000"),
-            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""), score_seconds,
+            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""),
+            score_seconds=score_seconds,
+            discussion_write_token=environ.get("KB_DISCUSSION_TOKEN", "") if discussion_enabled else "",
+            kb_url=environ.get("KB_API_URL", "http://kb:8000"),
+            discussion_policy=policy,
         )
         if not all(valid_token(token) for token in (settings.score_token, settings.budget_token, settings.fetch_token)):
             raise ValueError("Live validation requires scorer, budget and fetch credentials.")
+        if settings.discussion_write_token and (
+            not valid_token(settings.discussion_write_token)
+            or settings.discussion_write_token in {settings.score_token, settings.budget_token, settings.fetch_token}
+        ):
+            raise ValueError("Discussion ingestion requires a distinct M6 write credential.")
+        if discussion_enabled and not settings.discussion_write_token:
+            raise ValueError("Discussion collection is enabled but its M6 credential is missing.")
+        if discussion_enabled:
+            for endpoint, host in ((settings.kb_url, "kb"), (settings.tools, "tools")):
+                route = urlsplit(endpoint)
+                if (route.scheme != "http" or route.hostname not in {host, "127.0.0.1"} or route.username
+                        or route.password or route.path not in {"", "/"} or route.query or route.fragment):
+                    raise ValueError("Discussion collection requires internal M5 and M6 endpoints.")
         return settings
 
     async def scout(

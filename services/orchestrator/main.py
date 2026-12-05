@@ -17,7 +17,8 @@ from psycopg_pool import PoolTimeout
 
 from contracts.challenge import ChallengeDraft, ChallengeHistory, CompletedChallenge
 from contracts.discovery import DiscoverInput, DiscoverResults, DiscoverStarted
-from contracts.guidance import BudgetDecision, ClarificationAnswer
+from contracts.discussion_approval import DiscussionPlan
+from contracts.guidance import BudgetDecision, ClarificationAnswer, Usage
 from contracts.scouting import Scope
 from contracts.validation import (
     IDEA_ID_PATTERN,
@@ -36,8 +37,9 @@ from contracts.validation import (
 from contracts.verdict import Dimension, VerdictRequest, VerdictResponse
 from services.orchestrator import challenges as claim_review
 from services.orchestrator.discovery import discover as plan_discovery
+from services.orchestrator.discussion import collect_and_index, discussion_budget
 from services.orchestrator.guidance import recorded_budget
-from services.orchestrator.live import LIVE_BUDGET, LiveServices
+from services.orchestrator.live import DISCUSSION_COLLECTION_SECONDS, LIVE_BUDGET, LiveServices
 from services.orchestrator.live import requests as live_requests
 from services.orchestrator.live_discovery import discover as plan_live_discovery
 from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns
@@ -81,6 +83,28 @@ async def evaluate_claim(
             return
         if claim.live.approval == "approve" and claim.live.public_search and await repository.start_live_scout(claim):
             await live_services.scout(live_client, repository, claim)
+        if (claim.live.approval == "approve" and live_services.discussion_write_token
+                and await repository.start_discussion(claim)):
+            try:
+                async with asyncio.timeout(DISCUSSION_COLLECTION_SECONDS):
+                    outcome = await collect_and_index(
+                        repository, claim, live_client, tools_url=live_services.tools, kb_url=live_services.kb_url,
+                        budget_token=live_services.budget_token, fetch_token=live_services.fetch_token,
+                        write_token=live_services.discussion_write_token,
+                    )
+                if outcome is None:
+                    raise ValueError("The discussion approval or lease is unavailable.")
+                indexed, usage = outcome
+                await repository.live_event(
+                    claim, "tool_layer", f"Reviewed discussion collection completed; indexed changes: {indexed.changed if indexed else 0}.",
+                    "M5 /fetch and M6 /internal/discussions",
+                    Usage(pages=usage.pages_used, steps=usage.steps_used, tokens=0, cost_cents=0),
+                )
+            except (httpx2.HTTPError, TimeoutError, ValueError, GuidanceConflict):
+                await repository.live_event(
+                    claim, "tool_layer", "Reviewed discussion collection was unavailable; using existing indexed evidence.",
+                    "M5 /fetch and M6 /internal/discussions",
+                )
         if claim.live.scoring_result is None:
             scoring_tool = "M9 POST /revise" if claim.live.previous_result else "M9 POST /validate"
             try:
@@ -304,7 +328,19 @@ def create_app(
                 request, scoring = live_requests(body, run_id)
             except ValueError as error:
                 raise HTTPException(status_code=422, detail="The idea or saved profile exceeds live scoring limits.") from error
-            status = await store().enqueue_live(body.title, body.idea, request, scoring, body.live.public_search, LIVE_BUDGET)
+            plan = None
+            if body.live.discussion is not None:
+                settings = application.state.live_services
+                if not settings.discussion_write_token or settings.discussion_policy is None:
+                    raise HTTPException(status_code=503, detail="Discussion collection is disabled.")
+                plan = DiscussionPlan(scope=Scope(kind="run", id=run_id), **body.live.discussion.model_dump())
+                try:
+                    settings.discussion_policy.authorize(plan, [])
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail="The discussion scope is not reviewed.") from exc
+            status = await store().enqueue_live(body.title, body.idea, request, scoring, body.live.public_search,
+                                                discussion_budget(plan) if plan else LIVE_BUDGET,
+                                                discussion_plan=plan)
             return RunStarted(run_id=run_id, idea_id=request.idea_id, version=1, status=status)
         if not fixtures:
             raise HTTPException(status_code=503, detail="Recorded validation is disabled.")
@@ -563,7 +599,7 @@ def create_app(
             )
         try:
             if not await store().approve(
-                run_id, owner, body.decision, fixtures.get("portfolio")
+                run_id, owner, body.decision, fixtures.get("portfolio"), body.scope_hash
             ):
                 raise HTTPException(status_code=404, detail="Run not found.")
         except GuidanceConflict as error:

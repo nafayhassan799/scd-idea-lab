@@ -40,7 +40,9 @@ from services.orchestrator.live import LIVE_BUDGET
 MIGRATIONS = Path(__file__).with_name("migrations")
 SUMMARY = "id AS run_id, idea_id, idea_version AS version, title, status, profile_version, created_at, updated_at"
 GUIDANCE = (
-    "(SELECT jsonb_build_object('budget', budget, 'audience', audience, 'approval', approval, 'mode', mode) "
+    "(SELECT jsonb_build_object('budget', budget, 'audience', audience, 'approval', approval, 'mode', mode, "
+    "'discussion_plan', (SELECT plan FROM discussion_approvals WHERE run_id=validation_runs.id), "
+    "'discussion_hash', (SELECT plan_hash FROM discussion_approvals WHERE run_id=validation_runs.id)) "
     "FROM validation_guidance WHERE run_id = validation_runs.id) AS guidance"
 )
 RANK = {
@@ -192,6 +194,17 @@ class PostgresRuns:
             raise GuidanceConflict("The stored discussion scope failed approval verification.") from exc
         return plan
 
+    async def start_discussion(self, claim: Claim) -> bool:
+        """Claim the one bounded collection attempt for a current approved run."""
+        async with self.pool.connection() as connection:
+            row = await (await connection.execute(
+                "UPDATE discussion_approvals d SET started=true FROM validation_runs v "
+                "WHERE d.run_id=v.id AND v.id=%s AND v.lease_id=%s AND v.status='running' "
+                "AND v.lease_until>now() AND d.decision='approve' AND NOT d.started RETURNING d.run_id",
+                (claim.run_id, claim.lease_id),
+            )).fetchone()
+        return row is not None
+
     async def enqueue(
         self,
         title: str,
@@ -221,24 +234,31 @@ class PostgresRuns:
 
     async def enqueue_live(
         self, title: str, idea: str, request: VerdictRequest, scoring: ValidationRequest,
-        public_search: str | None, budget: GuidedBudget,
+        public_search: str | None, budget: GuidedBudget, *, discussion_plan: DiscussionPlan | None = None,
     ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
         async with self.pool.connection() as connection:
-            return await self.insert_live_run(connection, title, idea, request, scoring, public_search, budget)
+            return await self.insert_live_run(
+                connection, title, idea, request, scoring, public_search, budget, discussion_plan=discussion_plan,
+            )
 
     async def insert_live_run(
         self, connection: AsyncConnection[DictRow], title: str, idea: str, request: VerdictRequest,
         scoring: ValidationRequest, public_search: str | None, budget: GuidedBudget,
         *, previous_run_id: UUID | None = None, scored: ValidationResponse | None = None,
+        discussion_plan: DiscussionPlan | None = None,
     ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
+        if discussion_plan and (public_search or discussion_plan.scope.kind != "run"
+                                or UUID(discussion_plan.scope.id) != UUID(request.run_id)):
+            raise GuidanceConflict("Discussion scope must be separate and match the run.")
         status: Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL] = (
-            RunStatus.WAITING_APPROVAL if public_search else RunStatus.QUEUED
+            RunStatus.WAITING_APPROVAL if public_search or discussion_plan else RunStatus.QUEUED
         )
         run_id = UUID(request.run_id)
         await self.insert_run(
             connection, title, idea, request, "live", status=status,
             message=(
                 "Critic removed an unsupported claim. A new verdict is queued." if scored
+                else "Approve the proposed public discussions." if discussion_plan
                 else "Approve the optional public npm search." if public_search else "Live validation queued."
             ),
             agent="critic" if scored else "orchestrator",
@@ -253,6 +273,11 @@ class PostgresRuns:
             "INSERT INTO validation_guidance (run_id, budget, mode) VALUES (%s, %s, 'live')",
             (run_id, Jsonb(budget.model_dump(mode="json"))),
         )
+        if discussion_plan:
+            await connection.execute(
+                "INSERT INTO discussion_approvals (run_id,plan,plan_hash) VALUES (%s,%s,%s)",
+                (run_id, Jsonb(discussion_plan.model_dump(mode="json")), discussion_plan.fingerprint()),
+            )
         return status
 
     @staticmethod
@@ -317,12 +342,20 @@ class PostgresRuns:
         owner: UUID,
         decision: Approval,
         recorded: VerdictRequest | None,
+        scope_hash: str | None = None,
     ) -> bool:
         async with self.pool.connection() as connection:
             row = await self.lock_guidance(connection, run_id, owner)
             if row is None:
                 return False
+            discussion = await (await connection.execute(
+                "SELECT plan_hash,decision FROM discussion_approvals WHERE run_id=%s FOR UPDATE", (run_id,),
+            )).fetchone()
+            if discussion is not None and discussion["plan_hash"] != scope_hash:
+                raise GuidanceConflict("Approve the exact displayed discussion scope.")
             if row["approval"] == decision:
+                if discussion is not None and discussion["decision"] != decision:
+                    raise GuidanceConflict("The recorded discussion decision does not match.")
                 return True
             if row["status"] != RunStatus.WAITING_APPROVAL:
                 raise GuidanceConflict("This run is not waiting for a budget decision.")
@@ -332,11 +365,21 @@ class PostgresRuns:
                 "UPDATE validation_guidance SET approval = %s WHERE run_id = %s",
                 (decision, run_id),
             )
+            if discussion is not None:
+                if discussion["decision"] is not None and discussion["decision"] != decision:
+                    raise GuidanceConflict("The discussion decision has already been recorded.")
+                await connection.execute(
+                    "UPDATE discussion_approvals SET decision=%s,decided_at=now() WHERE run_id=%s AND decision IS NULL",
+                    (decision, run_id),
+                )
             if row["mode"] == "live":
                 await self.advance_guidance(
                     connection, run_id, RunStatus.QUEUED,
-                    "Public search approved." if decision == "approve"
-                    else "Public search declined. Scoring uses the indexed evidence.",
+                    ("Public discussion collection approved." if decision == "approve"
+                     else "Public discussion collection declined. Scoring uses the indexed evidence.")
+                    if discussion is not None else
+                    ("Public search approved." if decision == "approve"
+                     else "Public search declined. Scoring uses the indexed evidence."),
                 )
                 return True
             if decision == "decline":

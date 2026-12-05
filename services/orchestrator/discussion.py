@@ -11,6 +11,7 @@ from contracts.discussion_approval import (
     require_matching_approval,
 )
 from contracts.discussion_ingest import DiscussionIngest, DiscussionIngestResult
+from contracts.guidance import GuidedBudget, Usage
 from contracts.scouting import (
     BudgetRequest,
     BudgetStatus,
@@ -20,6 +21,12 @@ from contracts.scouting import (
 )
 from services.orchestrator.repository import Claim, PostgresRuns
 from services.source_api import valid_token
+
+
+def discussion_budget(plan: DiscussionPlan) -> GuidedBudget:
+    pages = len(plan.targets) + int(any(isinstance(target, CommentTarget) for target in plan.targets))
+    return GuidedBudget(version="live-discussion-v1", limit=Usage(pages=0, steps=0, tokens=0, cost_cents=0),
+                        search=Usage(pages=pages, steps=len(plan.targets), tokens=0, cost_cents=0))
 
 
 async def collect(
