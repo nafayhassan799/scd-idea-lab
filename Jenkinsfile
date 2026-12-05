@@ -158,8 +158,8 @@ pipeline {
                         name=${workload#*/}
                         kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s
                         kubectl --context idea-lab-p7 -n idea-validator get pods -l "app=$name" -o json > "${RESULTS_DIR}/pods-$name.json"
-                        digest=$(sed 's/.*@//' "${RESULTS_DIR}/digest-$name.txt")
-                        .venv-ci/bin/python -c 'import json,sys; p=json.load(open(sys.argv[1])); d=sys.argv[2]; assert p["items"] and all(any(s.get("ready") and s.get("imageID", "").endswith(d) for s in x.get("status",{}).get("containerStatuses",[])) for x in p["items"] if not x["metadata"].get("deletionTimestamp"))' "${RESULTS_DIR}/pods-$name.json" "$digest"
+                        ref=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-$name.txt")
+                        .venv-ci/bin/python -m jobs.delivery.verify_images "${RESULTS_DIR}/pods-$name.json" "$ref" linux amd64
                     done
                     export EVAL_JOB="evaluation-delivery-${BUILD_NUMBER}"
                     export EVAL_IMAGE=$(sed 's|^localhost:15000/|registry:5000/|' ${RESULTS_DIR}/digest-evaluation.txt)
@@ -180,8 +180,26 @@ pipeline {
                 if [ -s ${RESULTS_DIR}/changed-deployments.txt ]; then
                     tac ${RESULTS_DIR}/changed-deployments.txt | while read -r workload; do
                         kubectl --context idea-lab-p7 -n idea-validator rollout undo "$workload" || echo "Rollback failed: $workload"
-                        kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s || echo "Rollback not ready: $workload"
                     done > ${RESULTS_DIR}/rollback.log 2>&1
+                fi
+                if [ -s ${RESULTS_DIR}/changed-trends-cronjob.txt ]; then
+                    previous=$(.venv-ci/bin/python -c 'import json,sys; x=json.load(open(sys.argv[1])); print(next(c["image"] for c in x["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"] if c["name"]=="refresh"))' "${RESULTS_DIR}/before-trends-cronjob.json")
+                    kubectl --context idea-lab-p7 -n idea-validator set image cronjob/trends-refresh "refresh=$previous" >> ${RESULTS_DIR}/rollback.log 2>&1 || echo 'CronJob rollback failed' >> ${RESULTS_DIR}/rollback.log
+                fi
+                if [ -s ${RESULTS_DIR}/changed-deployments.txt ]; then
+                    tac ${RESULTS_DIR}/changed-deployments.txt | while read -r workload; do
+                        [ "$workload" = deployment/trends ] && continue
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status "$workload" --timeout=180s || echo "Rollback not ready: $workload"
+                    done >> ${RESULTS_DIR}/rollback.log 2>&1
+                    if grep -qx 'deployment/trends' ${RESULTS_DIR}/changed-deployments.txt; then
+                        refreshed=0
+                        for attempt in $(seq 1 30); do
+                            if kubectl --context idea-lab-p7 -n idea-validator exec deployment/trends -- python -m services.trends.refresh --job-id "rollback-${BUILD_NUMBER}" >> ${RESULTS_DIR}/rollback.log 2>&1; then refreshed=1; break; fi
+                            sleep 2
+                        done
+                        [ "$refreshed" = 1 ] || echo 'Rollback trends refresh failed' >> ${RESULTS_DIR}/rollback.log
+                        kubectl --context idea-lab-p7 -n idea-validator rollout status deployment/trends --timeout=180s >> ${RESULTS_DIR}/rollback.log 2>&1 || echo 'Rollback trends not ready' >> ${RESULTS_DIR}/rollback.log
+                    fi
                 fi
             ''' } }
         }
