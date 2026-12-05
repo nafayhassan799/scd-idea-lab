@@ -55,6 +55,11 @@ class LiveServices:
         auth = {"Authorization": f"Bearer {self.budget_token}"}
         message = "The public search did not return usable records. Scoring proceeds from the knowledge index."
         usage = None
+        approved = BudgetRequest(
+            scope=scope, approval_id=scope.id,
+            pages=LIVE_BUDGET.search.pages, steps=LIVE_BUDGET.search.steps,
+        )
+        issued = False
         try:
             async with asyncio.timeout(16):
                 response = await client.put(
@@ -62,10 +67,6 @@ class LiveServices:
                     json=BudgetRequest(scope=scope, pages=0, steps=0).model_dump(mode="json"),
                 )
                 response.raise_for_status()
-                approved = BudgetRequest(
-                    scope=scope, approval_id=scope.id,
-                    pages=LIVE_BUDGET.search.pages, steps=LIVE_BUDGET.search.steps,
-                )
                 response = await client.put(
                     f"{self.tools}/budgets", headers=auth, json=approved.model_dump(mode="json"),
                 )
@@ -73,6 +74,7 @@ class LiveServices:
                 admitted = BudgetStatus.model_validate_json(response.content)
                 if admitted.scope != scope or admitted.approval_id != scope.id:
                     raise ValueError("M5 did not confirm the approved limits.")
+                issued = True
                 operation = NpmSearch(
                     operation="npm_search", scope=scope, parent_step="live-validate",
                     query=claim.live.public_search, limit=6, tier="deep",
@@ -86,15 +88,20 @@ class LiveServices:
                 if records.scope != scope or records.source != "npm":
                     raise ValueError("M5 returned an unexpected public search result.")
                 message = f"Public npm search returned {len(records.records)} {records.status} records. Scoring uses the knowledge index."
-                response = await client.put(
-                    f"{self.tools}/budgets", headers=auth, json=approved.model_dump(mode="json"),
-                )
-                response.raise_for_status()
-                counters = BudgetStatus.model_validate_json(response.content)
-                if counters.scope == scope:
-                    usage = Usage(pages=counters.pages_used, steps=counters.steps_used, tokens=0, cost_cents=0)
         except (httpx2.HTTPError, TimeoutError, ValueError):
             pass
+        if issued:
+            try:
+                async with asyncio.timeout(3):
+                    response = await client.put(
+                        f"{self.tools}/budgets", headers=auth, json=approved.model_dump(mode="json"),
+                    )
+                response.raise_for_status()
+                counters = BudgetStatus.model_validate_json(response.content)
+                if counters.scope == scope and counters.approval_id == scope.id:
+                    usage = Usage(pages=counters.pages_used, steps=counters.steps_used, tokens=0, cost_cents=0)
+            except (httpx2.HTTPError, TimeoutError, ValueError):
+                message += " Tool counters could not be read."
         await repository.live_event(claim, "tool_layer", message, "POST /fetch", usage)
 
     async def score(self, client: httpx2.AsyncClient, request: ValidationRequest) -> ValidationResponse:
