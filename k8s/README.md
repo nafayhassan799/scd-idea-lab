@@ -1,6 +1,6 @@
 # Run Idea Lab on Kubernetes
 
-This deployment runs the recorded student workspace and standalone live scouting in the `idea-validator` namespace. It uses one ingress for the UI and its same-origin API proxy. Postgres stores accounts, profiles, runs and traces on a PVC. Redis holds rate-limit counters and cached verdicts in memory, so both reset when Redis restarts. The Tool Layer uses a separate PVC for its SQLite budget ledger and cache.
+This deployment runs the recorded student workspace, live scouting and the internal knowledge base in the `idea-validator` namespace. One ingress serves the UI and its same-origin API proxy. Postgres stores accounts, profiles, runs and traces on a PVC. Redis holds rate-limit counters and cached verdicts in memory. The Tool Layer uses a separate PVC for its SQLite ledger. The knowledge base uses dedicated pgvector storage and a separate Redis cache.
 
 ## Start the local cluster
 
@@ -27,6 +27,13 @@ foreach ($service in $services) {
     if ($LASTEXITCODE) { throw "Build failed for $service" }
     minikube -p $cluster image load $image
     if ($LASTEXITCODE) { throw "Image load failed for $service" }
+}
+foreach ($target in 'kb', 'ingestion') {
+    $image = "idea-lab/${target}:$tag"
+    docker build --target $target -f services/kb/Dockerfile -t $image .
+    if ($LASTEXITCODE) { throw "Build failed for $target" }
+    minikube -p $cluster image load $image
+    if ($LASTEXITCODE) { throw "Image load failed for $target" }
 }
 kubectl --context $cluster apply -f k8s/namespace.yaml
 ```
@@ -61,6 +68,30 @@ foreach ($name in 'tools-fetch-credentials', 'tools-budget-credentials', 'scouts
 }
 ```
 
+Create the two knowledge base secrets before its first deploy. Keep the database credentials with the pgvector PVC.
+
+```powershell
+$password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+$token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$credentials = @{
+    'kb-database-credentials' = @{
+        password = $password
+        'database-url' = "postgresql://kb:${password}@kb-db:5432/knowledge"
+    }
+    'kb-api-credentials' = @{ token = $token }
+}
+foreach ($secret in $credentials.GetEnumerator()) {
+    @{
+        apiVersion = 'v1'
+        kind = 'Secret'
+        metadata = @{ name = $secret.Key; namespace = 'idea-validator' }
+        stringData = $secret.Value
+    } | ConvertTo-Json -Compress | kubectl --context $cluster create -f -
+    if ($LASTEXITCODE) { throw "Could not create $($secret.Key)" }
+}
+Remove-Variable credentials, password, token
+```
+
 ```powershell
 $rendered = kubectl kustomize k8s
 if ($LASTEXITCODE) { throw 'Manifest rendering failed' }
@@ -70,6 +101,7 @@ if ($LASTEXITCODE) { throw 'Manifest validation failed' }
 $manifests | kubectl --context $cluster apply -f -
 kubectl --context $cluster -n idea-validator rollout status statefulset/postgres --timeout=180s
 kubectl --context $cluster -n idea-validator rollout status statefulset/tools --timeout=180s
+kubectl --context $cluster -n idea-validator rollout status statefulset/kb-db --timeout=180s
 kubectl --context $cluster -n idea-validator wait --for=condition=available deployment --all --timeout=240s
 ```
 
@@ -122,7 +154,22 @@ Run the smoke test with cluster operator access. It enrolls a fresh job from ins
 kubectl --context scd-idea-lab -n idea-validator get pods,pvc,networkpolicy
 ```
 
-M4 can connect to the internal `tools` service on port 8000. On the documented IPv4 cluster, M5 alone can make external TCP 443 connections, and its HTTP client restricts fetches to the supported providers. Keep M5 at one replica while it owns the SQLite ledger. M4 and M5 stay behind the namespace network policies. Student runs still use recorded evidence while orchestrator approval wiring is pending. The scheduled scout job, vector storage, scorer and model services, and ingestion and evaluation jobs remain integration work.
+M4 can connect to the internal `tools` service on port 8000. On the documented IPv4 cluster, M5 alone can make external TCP 443 connections, and its HTTP client restricts fetches to the supported providers. Keep M5 at one replica while it owns the SQLite ledger. Student runs still use recorded evidence while orchestrator approval wiring is pending. Scheduled collection, scoring and evaluation workloads remain integration work.
+
+### Import and verify a knowledge snapshot
+
+Obtain Irtaza's `p2-corpus-v1.jsonl` snapshot through your agreed handoff. The [dataset record](../docs/knowledge-dataset.md) records its SHA-256. Keep the snapshot outside Git. The import script checks its hash before and after upload, then runs ingestion in a Job with access to pgvector. The job's upload volume is temporary. Reusing the same snapshot preserves card counts and the index revision.
+
+```powershell
+$snapshot = '.idea-lab-data/p2-corpus-v1.jsonl'
+$sha256 = 'bbe346224cf145c310604f0d515cc6cb0620355aed4b7ca9b5f9d0a36e7bd650'
+./k8s/import-knowledge.ps1 -Context $cluster -Snapshot $snapshot -Sha256 $sha256 -ImageTag $tag
+
+Get-Content -Raw tests/smoke_knowledge.py |
+    kubectl --context $cluster -n idea-validator exec -i deployment/kb -- python -
+```
+
+The smoke test retrieves evidence, resolves each returned citation, and checks a repeated search for a cache hit. It defaults to the full corpus minimums. For a development sample, pass `--query`, `--min-cards` and `--min-sources` after `python -`. The KB API stays internal and currently accepts operator smoke traffic through the pod. Only the KB can reach its Redis. Redis loss leaves search ready while pgvector is available.
 
 The local ingress uses HTTP, and browser authentication requests share the gateway's proxy-address quota.
 

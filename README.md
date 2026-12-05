@@ -259,6 +259,6 @@ Validate shows the cache result in Run activity. AgenticOps displays cache hits 
 
 ## Handoff and remaining integration
 
-- The [Kubernetes walkthrough](k8s/README.md) deploys the recorded workspace and standalone live scouting. It covers ingress, storage, network policy and rollback checks.
+- The [Kubernetes walkthrough](k8s/README.md) deploys the recorded workspace, live scouting and the internal knowledge base. It covers ingress, snapshot imports, citation checks, network policy and rollback.
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
 - The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes wiring the orchestrator's approval flow to M5, live Discover and claim review, live scoring, protected GitHub checks, and cluster integration for the data and model workloads.

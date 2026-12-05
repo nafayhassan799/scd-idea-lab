@@ -23,3 +23,15 @@ On 2026-12-05, the Scouts Deployment and Tool Layer StatefulSet both reached `1/
 - The recorded student API continued to return HTTP 200 at `/api/ready` through ingress.
 
 One `kubectl top pods` sample near pod startup showed 42 MiB for Scouts and 41 MiB for the Tool Layer. This smoke run used a single Tool Layer replica with no hosted model calls.
+
+## Knowledge base integration
+
+On 2026-12-05, the KB and its dedicated Redis and pgvector workloads reached `1/1` ready. The pgvector claim bound to a 2 GiB volume. The updated Scouts, Tool Layer, KB and ingestion images used tag `9b9bfe6bf148`.
+
+- A bounded scout job returned six fresh public source records across Hacker News, GitHub and npm. The hash-verified Kubernetes import accepted three cards and indexed four chunks. The eligibility filters rejected the other three. This was a new smoke-test snapshot.
+- Search for `task scheduling` returned evidence `ev_628d319c713ed1078999c3b323378931`. The lookup route returned the same evidence, including its quote and npm URL. The repeated search hit the cache.
+- Replaying the same snapshot added zero cards, kept three cards and four chunks, and preserved the index revision.
+- With KB Redis scaled to zero, `/ready` and `/search` both returned HTTP 200 and search returned the citation from pgvector. The KB reported a cache error, and Redis was restored to readiness. The student UI pod's direct connection to the KB timed out under the network policy.
+- Eleven knowledge tests and the synthetic 20-query retrieval gate passed against disposable pgvector and Redis. The full corpus snapshot (`p2-corpus-v1.jsonl`) still needs to be imported to the shared environment.
+
+One local resource sample showed the KB at 99 MiB and pgvector at 34 MiB during smoke testing.
