@@ -1,0 +1,32 @@
+services:
+  kb:
+    networks:
+      - scout-internal
+      - kb-data
+      - trends-internal
+  trends:
+    image: scd-trends:${SCD_TRENDS_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: services/trends/Dockerfile
+    environment:
+      TRENDS_KB_URL: http://kb:8000
+      KB_ANALYTICS_TOKEN: ${KB_ANALYTICS_TOKEN:?Set KB_ANALYTICS_TOKEN}
+      TRENDS_API_TOKEN: ${TRENDS_API_TOKEN:?Set TRENDS_API_TOKEN}
+      TRENDS_REFRESH_TOKEN: ${TRENDS_REFRESH_TOKEN:?Set TRENDS_REFRESH_TOKEN}
+      TRENDS_SETTINGS_JSON: ${TRENDS_SETTINGS_JSON:-}
+      TRENDS_MAX_RECORDS: ${TRENDS_MAX_RECORDS:-6000}
+    volumes:
+      - trends-state:/var/lib/scd-trends
+    networks:
+      - trends-internal
+    depends_on:
+      kb:
+        condition: service_healthy
+
+networks:
+  trends-internal:
+    internal: true
+
+volumes:
+  trends-state:

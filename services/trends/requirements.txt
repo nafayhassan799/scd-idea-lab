@@ -1,0 +1,2 @@
+-r ../scouts/requirements.txt
+numpy==2.4.4

@@ -1,0 +1,147 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: trends
+spec:
+  publishNotReadyAddresses: true
+  selector:
+    app: trends
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: trends-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trends
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: trends
+  template:
+    metadata:
+      labels:
+        app: trends
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: idea-lab/trends:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: TRENDS_KB_URL
+              value: http://kb:8000
+            - name: KB_ANALYTICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kb-analytics-credentials
+                  key: token
+            - name: TRENDS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: trends-api-credentials
+                  key: token
+            - name: TRENDS_REFRESH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: trends-refresh-credentials
+                  key: token
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/scd-trends
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          resources:
+            requests:
+              cpu: 150m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: trends-state
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: trends-refresh
+spec:
+  schedule: '15 1 * * *'
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 125
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: trends-refresh
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: refresh
+              image: idea-lab/trends:local
+              command: [python, -m, services.trends.refresh]
+              env:
+                - name: TRENDS_URL
+                  value: http://trends:8000
+                - name: TRENDS_REFRESH_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: trends-refresh-credentials
+                      key: token
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 48Mi
+                limits:
+                  cpu: 250m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
