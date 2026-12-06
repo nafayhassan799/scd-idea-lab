@@ -122,6 +122,16 @@ class CorpusContributionProvenanceTests(TestCase):
                 {"Irtaza Abid": path}, corpus_snapshot=self.path, snapshot_sha256=self.digest,
                 corpus_manifest=manifest,
             )["Irtaza Abid"]
+            self.assertTrue(receipt["complete"])
+            path.write_text(entries[0] + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must contribute 150"):
+                audit({"Irtaza Abid": path})
+            partial = audit(
+                {"Irtaza Abid": path}, corpus_snapshot=self.path, snapshot_sha256=self.digest,
+                corpus_manifest=manifest, allow_partial=True,
+            )["Irtaza Abid"]
+            self.assertEqual(partial["examples"], 1)
+            self.assertFalse(partial["complete"])
         self.assertEqual(receipt["corpus_examples"], 150)
         self.assertEqual(receipt["corpus_index_revision"], REVISION)
         self.assertEqual(receipt["corpus_snapshot_sha256"], self.digest)
