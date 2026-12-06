@@ -1,6 +1,22 @@
 # M10 evaluation protocol
 
-Use the identical held-out examples for the deterministic M9 baseline, the original Qwen base, and the reloaded adapter. Hosted comparison requires a separately approved M5 budget and authorized provider; recorded fallback tests are not hosted evaluation. Current labels are Codex-assisted and unreviewed. The 60-case signed student check is still needed before final academic reporting.
+## Supplied 60-check comparison (2026-12-06)
+
+The supplied 60 review records passed the held-out assignment, citation and schema checks; their file SHA-256 is `bbb14a482d7699e2fd45e42b3fc52ef3142adf52bf2785ad650a478b5913029f`. Thirty were assigned to each student. The preparation method of the submitted source files outside the conversation was not independently established. These are synthetic held-out scenarios, not live-corpus examples. Twelve of the same test cases had previously appeared in a disclosed regression benchmark, so this is not a wholly untouched test set.
+
+The existing base and selected 75-step adapter were evaluated sequentially on all 60 cases using local CUDA NF4, the same `m10-structured-rubric-v2` prompt, 1,536-token context, 160-token maximum output and one 45-second-bounded generation per case. No additional training or hosted call was performed. The deterministic baseline was evaluated separately on the same references.
+
+| Model | Valid strict scoring contract | MAE on paired numeric scores | Within 1 on all 48 scored references | Correct on 12 reference abstentions | Median latency |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Deterministic baseline | 60/60 | 0.6875 (16 pairs) | 12/48 | 12/12 | 5.17 ms |
+| Qwen base | 0/60 | unavailable (0 pairs) | 0/48 | 0/12 | 8,171 ms |
+| Selected QLoRA adapter | 59/60 | 0.8333 (48 pairs) | 41/48 | 11/12 | 6,834.56 ms |
+
+The base returned Markdown-fenced responses that failed the strict JSON parser on all 60 cases; this is a contract result, not a claim about its responses after alternative parsing. The tuned model returned 60/60 parseable JSON objects, with one failing the scoring schema. All 63 citations in its numeric outputs matched reference IDs and no checked output contained inadmissible IDs; this automated ID comparison does not establish semantic citation support. Seven of 48 numeric scores differed by more than one point. Sampled minimum free RAM was 3.789 GiB and minimum free C: space was 10.89 GiB; the two models' peak allocated CUDA memory was approximately 1.23 GiB each. Model-output files and individual judgments remain private.
+
+These results do not satisfy the guide's separately required hosted-model comparison, which remains pending an authorized provider and budget. The synthetic training candidates have not established corpus-derived dataset coverage. Retain deterministic scoring as the default pending the remaining adoption and academic evaluation gates.
+
+Use the identical held-out examples for the deterministic M9 baseline, the original Qwen base, and the reloaded adapter. Hosted comparison requires a separately approved M5 budget and authorized provider; recorded fallback tests are not hosted evaluation. The original candidate labels are Codex-assisted and unreviewed. Sixty student-supplied held-out decisions have since been recorded; their source-file preparation method has not been independently established, and any required signatures remain pending.
 
 ```powershell
 & .venv/Scripts/python.exe -m jobs.scoring_model.evaluate --models baseline --output .idea-lab-data/m10/eval-baseline
