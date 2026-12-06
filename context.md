@@ -660,4 +660,6 @@ The ten-page local report was updated to include the joint retrieval recomputati
 
 Nafay supplied his exact ecommerce metrics-pipeline row. Its saved M6 evidence and source-export hash match the previously verified shared-index export. The example practices change-data capture and dashboards; Irtaza's ride-expense candidate emphasizes expense analysis and pipeline documentation. Nafay recorded separate workflow labels with the conservative same-partition precaution and will hold both out until the split is approved. The assistant recommends that precaution but does not infer Irtaza's explicit consent or change the split. Nafay's abbreviated AI-generated, student-approved excerpt lacks confidence and a full contribution schema, so it is not silently counted as a completed schema-validated human check.
 
+Irtaza subsequently explicitly agreed to the ecommerce/ride-expense precaution: retain separate workflow labels, hold both out until the split is approved, and use the same partition if included. No partition or candidate was changed.
+
 The user requested ten report pages; a ten-page local draft was prepared, rendered and visually inspected. This also respects Project.pdf's limit of at most ten report pages, excluding the separate screenshot appendix. Missing academic and submission evidence remains clearly marked with placeholders.
