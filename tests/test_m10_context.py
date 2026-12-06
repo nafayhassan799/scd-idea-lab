@@ -1,9 +1,12 @@
 ﻿"""The token budget must not silently discard or alter supporting evidence."""
 
 import json
-from unittest import TestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest.mock import Mock
 
 from jobs.scoring_model.prompts import PromptTooLong, fit_messages, messages, rubrics
+from services.scoring_model.engine import LocalEngine
+from services.scoring_model.service import Scoring
 from tests.test_scoring_model import fixture_task
 
 
@@ -36,10 +39,24 @@ class ContextPackingTests(TestCase):
 
     def test_nonduplicate_counterevidence_and_qualifying_quotes_are_not_dropped(self):
         task = fixture_task()
-        first = task.evidence[0]
-        counter = first.model_copy(update={"evidence_id": "counter", "quote": "Conflicting evidence is present."})
-        task = task.model_copy(update={"evidence": [*task.evidence, counter]})
+        first = next(x for x in task.evidence if x.evidence_id in task.qualifying_ids)
+        other_origin = first.model_copy(update={"evidence_id": "other-origin", "independent_source_id": "other-source"})
+        task = task.model_copy(update={"evidence": [first, other_origin], "qualifying_ids": [first.evidence_id]})
         prompt = messages(task, rubrics()[task.dimension], version="m10-structured-rubric-v2")
+        tokenizer = CountingTokenizer()
+        budget = len(tokenizer.apply_chat_template(prompt)) - 1
         with self.assertRaises(PromptTooLong):
-            fit_messages(prompt, CountingTokenizer(), 10)
-        self.assertEqual(fit_messages(prompt, CountingTokenizer(), 100000), prompt)
+            fit_messages(prompt, tokenizer, budget)
+        self.assertEqual(fit_messages(prompt, tokenizer, budget + 1), prompt)
+
+
+class ContextAbstentionTests(IsolatedAsyncioTestCase):
+    async def test_oversized_admissible_prompt_abstains_before_generation(self):
+        task = fixture_task()
+        model = Mock()
+        engine = LocalEngine(model, CountingTokenizer(), Mock(), "fixture", context=256)
+        result = await Scoring(engine, None).score(task, rubrics()[task.dimension])
+        self.assertEqual(result.abstention_code, "context_budget")
+        self.assertIsNone(result.decision.score)
+        self.assertEqual(result.decision.evidence_ids, [])
+        model.generate.assert_not_called()

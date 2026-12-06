@@ -135,6 +135,7 @@ class Scoring:
             initial = messages(task, rubric, version=self.prompt_version)
         except PromptTooLong:
             return abstain("The verified evidence exceeds the scoring context budget.", "context_budget")
+        local_context_exceeded = False
         engine = self.engine
         if engine is not None:
             deadline = time.monotonic() + self.local_seconds
@@ -154,12 +155,15 @@ class Scoring:
                                   local_output_tokens=total_output,
                                   abstention_code="model_abstained" if checked.score is None else None)
                 except PromptTooLong:
+                    local_context_exceeded = True
                     break
                 except ValueError:
                     continue
                 except (RuntimeError, TimeoutError, OSError, TypeError):
                     break
         if self.fallback is None:
+            if local_context_exceeded:
+                return abstain("The verified evidence exceeds the scoring context budget.", "context_budget")
             return abstain("A valid local score was unavailable and hosted inference is disabled.", "no_valid_local_score")
         try:
             body = hosted_request(task, initial)

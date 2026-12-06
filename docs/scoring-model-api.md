@@ -8,7 +8,7 @@ The HTTP headers `X-M10-Deployment` and `X-M10-Route` record deployment and rout
 
 When routing browser Validate through M10, set the orchestrator's `VALIDATION_MODEL_WORKER_SECONDS` to the same value as M9. In Kubernetes, once the model is ready, set `backend=m10` and `model-worker-seconds` in the `live-validation` ConfigMap, then restart both deployments. The validation service reads the same model identity and API credential as the model deployment. The orchestrator's aggregate deadline adds 20 seconds for evidence lookup and a revision retry. Its run lease also covers the optional approved search and verdict call. Size the worker deadline from end-to-end measurements because M10 processes local generations one at a time.
 
-The local M10 deadline defaults to 35 seconds across generation attempts and the wait for its single inference slot. Set `MODEL_LOCAL_SECONDS` up to 90 seconds and set the M9 worker deadline to accommodate local inference and any authorized fallback. The transport allows at most six concurrent scoring requests. The prompt is capped at 12,000 UTF-8 bytes, the application bounds the request body, and local generation defaults to 1,024 context and 160 output tokens. Context overflow yields an abstention or a separately authorized hosted request while retaining all qualifying passages. Readiness requires local weights.
+The local M10 deadline defaults to 35 seconds across generation attempts and the wait for its single inference slot. Set `MODEL_LOCAL_SECONDS` up to 90 seconds and set the M9 worker deadline to accommodate local inference and any authorized fallback. The transport allows at most six concurrent scoring requests. The prompt is capped at 12,000 UTF-8 bytes, the application bounds the request body, and local generation defaults to 1,536 context tokens with 160 reserved for output. The engine counts the actual chat-template tokens. If the prompt exceeds 1,376 input tokens, it can remove only unqualified records whose source, origin, and complete quotation exactly match qualifying evidence. It retains the rubric, admissible IDs, complete qualifying quotations, and distinct evidence included in the prompt. If the result still exceeds the budget, the service abstains or uses a separately authorized hosted fallback. Readiness requires local weights.
 
 ## Hosted fallback admission
 
@@ -25,8 +25,14 @@ M10 projects away the saved profile ID, run and idea identifiers in provider mes
 On the i7-8850H laptop, the CPU float16 Compose instance loaded the pilot's 3.09 GB mounted merge and passed readiness. It reached the configured 85-second deadline on an evidence-bearing differentiation case and returned a typed abstention. A feasibility request without qualifying evidence abstained in 28 ms. A separate live M9 call with six evidence abstentions returned the complete M11 input in 2.57 seconds. Keep GPU inference or the deterministic backend for the laptop's normal workflow. On a CPU target, benchmark float32 and float16 with the mounted model before opting M9 into the service. [Measured evaluation](model-evaluation.md)
 
 
-### Pending context-budget correction
+### Browser verification
 
-The integration branch proposes a 1,536-token local context with 160 tokens reserved for output. The engine measures the actual chat-template token count and removes only an unqualified duplicate whose source, origin and full quote exactly match an admissible record. It retains all qualifying IDs, complete qualifying quotations, rubric anchors and nonduplicate counterevidence; if these cannot fit it abstains. In a tokenizer-only replay of the recovered browser request, feasibility and learning used 1,192 and 1,182 input tokens respectively, with six admissible IDs each. Both exceeded the prior 864-token input allowance and fit the proposed 1,376-token allowance.
+Irtaza's Phase 7 run measured 1,192 input tokens for the browser feasibility task. The selected native CUDA adapter returned a feasibility score of 3.0 with two verified citations, and the final verdict remained `INSUFFICIENT_EVIDENCE`. [Phase 7 verification record](https://github.com/nafayhassan799/scd-idea-lab/blob/98141b8a483f9240546ba5d048780aec0a6878ec/docs/m10-native-resource-evidence.md)
 
-This is a source and tokenizer test, not a validated model result. Two native CUDA attempts were stopped when C: became critically low; no corrected model score or browser pass was obtained, and no image was built or deployed for this change. The deterministic M9 backend remains the default.
+To rerun the browser regression against an isolated stack with the expense-tracking corpus and tuned M10 enabled, run this from `services/ui`. The test targets the selected native adapter by default. Set `SCD_M10_EXPECTED_MODEL` to the exact loaded model ID when checking a different verified artifact.
+
+```powershell
+$env:SCD_M10_BROWSER_TEST = "1"
+$env:SCD_UI_URL = "http://127.0.0.1:8088"
+npm run test:browser -- m10-live.spec.js
+```
