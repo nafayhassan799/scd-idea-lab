@@ -21,3 +21,7 @@ Status as of 2026-12-06. Completed observations identify the exact snapshot; the
 | Report <=10 pages excluding screenshots; architecture, worked verdict, matrices, limits | Draft pending | `report-irtaza-draft.md` supplies Irtaza?s sections. Nafay assembles final PDF with both students, actual labels and screenshots. |
 | Screenshots, 3 decision records, AI log, signed contribution table | Partial | `evidence-captions.md`, `docs/decisions/`, `docs/ai-usage.md`; actual screenshots and signatures need collection and review. |
 | Model artifact handoff | Partial | `model-handoff.md`: preserve selected adapter and verified manifests; choose permitted storage and verify access/checksums before handoff. No weights committed or uploaded by this packet. |
+
+## Update: current PR #26 scan and review
+
+At source head `a5fa98fddcf0462bf5d157b7367b3b530545101a`, the tools runtime uses Ubuntu 24.04 and its GitHub Actions Trivy artifact reported zero HIGH and zero CRITICAL entries. This replaces the earlier Debian tools-image snapshot for the current PR head; it is not a new Jenkins delivery or proof about other images. The full review of the earlier 54 package findings is in [tools-vulnerability-review.md](tools-vulnerability-review.md). PR #26 is open against `main`, mergeable, review required, with 24 successful checks and a cancelled SonarCloud analysis as checked on 2026-12-06. No merge was performed. Human evaluation and final report requirements above remain pending.
