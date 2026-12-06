@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS dependencies
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS dependencies
 WORKDIR /build
 COPY services/verdict/requirements.txt ./services/verdict/requirements.txt
 COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
@@ -10,7 +10,7 @@ WORKDIR /build
 COPY services/kb/model_files.py .
 RUN python model_files.py --target /model
 
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=dependencies /install /usr/local
@@ -18,6 +18,8 @@ COPY --from=model /model /model
 COPY contracts ./contracts
 COPY services/source_api.py ./services/source_api.py
 COPY services/kb ./services/kb
+COPY jobs/ingestion/__init__.py jobs/ingestion/discussion_index.py jobs/ingestion/normalize.py ./jobs/ingestion/
+COPY services/tools/sources.py services/tools/discussions.py services/tools/discussion_allowlist.py ./services/tools/
 ENV KB_MODEL_DIR=/model PYTHONDONTWRITEBYTECODE=1 TOKENIZERS_PARALLELISM=false
 USER 10001
 

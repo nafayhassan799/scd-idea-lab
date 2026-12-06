@@ -1,0 +1,80 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: idea-validator
+resources:
+  - ../kb.yaml
+  - ../scouts.yaml
+  - ../tools.yaml
+  - ../scouting-network.yaml
+  - ../trends/trends.yaml
+  - ../trends/network-policies.yaml
+  - ../validation/validation.yaml
+  - ../validation/network-policies.yaml
+  - ../model/model.yaml
+  - ../model/network.yaml
+  - model-data.yaml
+patches:
+  - path: ../runtime-defaults.yaml
+    target:
+      kind: Deployment
+      labelSelector: runtime=api
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: kb
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                resources:
+                  requests: {cpu: 100m, memory: 128Mi}
+                  limits: {cpu: "1", memory: 512Mi}
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: trends-refresh
+      spec:
+        suspend: true
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: model
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                resources:
+                  requests: {cpu: 500m, memory: 3Gi}
+                  limits: {cpu: "2", memory: 4Gi}
+                volumeMounts:
+                  - {name: temp, mountPath: /tmp}
+            volumes:
+              - name: temp
+                emptyDir: {sizeLimit: 256Mi}
+images:
+  - name: pgvector/pgvector
+    newName: registry:5000/idea-lab/pgvector
+    newTag: 0.8.2-pg17
+  - name: idea-lab/kb
+    newName: registry:5000/idea-lab/kb
+    newTag: phase7-unpublished
+  - name: idea-lab/tools
+    newName: registry:5000/idea-lab/tools
+    newTag: phase7-unpublished
+  - name: idea-lab/scouts
+    newName: registry:5000/idea-lab/scouts
+    newTag: phase7-unpublished
+  - name: idea-lab/trends
+    newName: registry:5000/idea-lab/trends
+    newTag: phase7-unpublished
+  - name: idea-lab/validation
+    newName: registry:5000/idea-lab/validation
+    newTag: phase7-unpublished
+  - name: idea-lab/model
+    newName: registry:5000/idea-lab/model
+    newTag: phase7-unpublished

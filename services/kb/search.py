@@ -18,7 +18,7 @@ STOP = frozenset(["a", "an", "and", "are", "as", "at", "by", "for", "from", "how
 FIELDS = """
     SELECT c.id AS chunk_id, c.quote, c.title, r.id AS record_id, r.card_id,
         r.platform, r.url, r.independent_id, r.name, r.tags, r.published_at, r.fetched_at
-    FROM chunk c JOIN source_record r ON r.id=c.record_id
+    FROM search_chunk c JOIN search_record r ON r.id=c.record_id
 """
 
 
@@ -144,7 +144,7 @@ class SearchIndex:
                     WITH query AS (SELECT %s::vector AS embedding), neighbors AS (
                         SELECT matches.*, 1 - (chunk.embedding <=> query.embedding) AS similarity
                         FROM ({FIELDS} WHERE {predicate}) matches
-                        JOIN chunk ON chunk.id=matches.chunk_id CROSS JOIN query
+                        JOIN search_chunk chunk ON chunk.id=matches.chunk_id CROSS JOIN query
                         ORDER BY chunk.embedding <=> query.embedding, matches.chunk_id LIMIT %s
                     )
                     SELECT * FROM neighbors WHERE similarity >= 0.17

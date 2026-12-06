@@ -1,62 +1,116 @@
+// Trusted project agent only; the database is disposable and contains fixture data.
 pipeline {
     agent { label 'idea-lab-evaluation' }
     options {
         timestamps()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
         disableConcurrentBuilds()
         skipDefaultCheckout()
     }
     triggers { cron('H 2 * * *') }
     environment {
-        EVALUATION_OUTPUT = "evaluation-results/${BUILD_TAG}"
+        KB_MODEL_DIR = '/opt/idea-lab-model'
+        TOKENIZERS_PARALLELISM = 'false'
+        KB_EVAL_DATABASE_URL = "postgresql://kb:fixture-only@idea-lab-p7-eval-db-${BUILD_NUMBER}:5432/kb_eval"
     }
     stages {
+        stage('Initialize build results') {
+            steps {
+                script {
+                    env.RESULTS_READY = 'false'
+                    env.RESULTS_DIR = "p7-results/${env.JOB_NAME.replaceAll('[^A-Za-z0-9_.-]', '_')}/${env.BUILD_NUMBER}"
+                    dir(env.RESULTS_DIR) { deleteDir() }
+                    sh 'mkdir -p "$RESULTS_DIR"'
+                    env.RESULTS_READY = 'true'
+                }
+            }
+        }
         stage('Checkout') {
             steps {
                 checkout scm
-                sh '''
-                    set -eu
-                    mkdir -p "$EVALUATION_OUTPUT"
-                    git rev-parse HEAD > "$EVALUATION_OUTPUT/revision.txt"
-                    git status --porcelain
-                '''
+                sh 'git diff --exit-code; git diff --cached --exit-code; git rev-parse HEAD > ${RESULTS_DIR}/revision.txt'
             }
         }
-        stage('Environment') {
+        stage('Environment and disposable database') {
             steps {
                 sh '''
                     set +x
                     set -eu
-                    python --version
-                    python -m pip check
-                    test -n "${KB_EVAL_DATABASE_URL:-}"
-                    df -h .
+                    python3 --version
+                    docker version
+                    kubectl --context idea-lab-p7 get namespace idea-validator
+                    mkdir -p "$RESULTS_DIR"
+                    python3 -m venv .venv-ci
+                    .venv-ci/bin/pip install -r requirements-dev.txt
+                    .venv-ci/bin/pip check
+                    docker run -d --name "idea-lab-p7-eval-db-${BUILD_NUMBER}" \
+                      --network idea-lab-p7 --memory 512m \
+                      -e POSTGRES_USER=kb -e POSTGRES_DB=kb_eval -e POSTGRES_PASSWORD=fixture-only \
+                      pgvector/pgvector:0.8.2-pg17 >/dev/null
+                    ready=0
+                    for attempt in $(seq 1 60); do
+                        if docker exec "idea-lab-p7-eval-db-${BUILD_NUMBER}" pg_isready -U kb -d kb_eval >/dev/null; then ready=1; break; fi
+                        sleep 2
+                    done
+                    test "$ready" = 1
                 '''
             }
         }
-        stage('Retrieval gate') {
+        stage('Retrieval quality gate') {
+            steps {
+                sh '.venv-ci/bin/python -m jobs.ingestion.evaluate --gate > ${RESULTS_DIR}/retrieval.json'
+            }
+        }
+        stage('Verdict and behavior gates') {
             steps {
                 sh '''
                     set -eu
-                    python -m jobs.ingestion.evaluate --gate > "$EVALUATION_OUTPUT/retrieval.json"
+                    .venv-ci/bin/python -m jobs.evaluation fixture \
+                      --retrieval-report ${RESULTS_DIR}/retrieval.json \
+                      --output ${RESULTS_DIR}/fixture --run-id "jenkins-nightly-${BUILD_NUMBER}"
+                    .venv-ci/bin/python -m jobs.evaluation drift \
+                      --baseline data/evaluation/drift-baseline-v1.json \
+                      --current data/evaluation/drift-shift-v1.json \
+                      --output ${RESULTS_DIR}/controlled-drift --run-id "jenkins-drift-${BUILD_NUMBER}"
+                    printf '%s\\n' 'An independent human-reviewed baseline and academic references remain pending.' > ${RESULTS_DIR}/live-drift-pending.txt
                 '''
             }
         }
-        stage('Evaluation') {
+        stage('Kubernetes evaluation Job') {
             steps {
                 sh '''
                     set -eu
-                    python -m jobs.evaluation fixture \
-                        --retrieval-report "$EVALUATION_OUTPUT/retrieval.json" \
-                        --output "$EVALUATION_OUTPUT/fixture" \
-                        --run-id "jenkins-${BUILD_NUMBER}"
+                    export EVAL_JOB="evaluation-jenkins-${BUILD_NUMBER}"
+                    export EVAL_IMAGE=$(kubectl --context idea-lab-p7 -n idea-validator get configmap phase7-delivery-images -o jsonpath='{.data.evaluation}')
+                    case "$EVAL_IMAGE" in registry:5000/idea-lab/evaluation@sha256:*) ;; *) echo 'Missing verified delivery image digest'; exit 1;; esac
+                    printf '%s\\n' "$EVAL_IMAGE" > "${RESULTS_DIR}/evaluation-image.txt"
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]=os.environ["EVAL_IMAGE"]; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/job.yaml","w"))'
+                    kubectl --context idea-lab-p7 -n idea-validator apply -f ${RESULTS_DIR}/job.yaml
+                    kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
+                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > ${RESULTS_DIR}/kubernetes-job.log
+                    kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > ${RESULTS_DIR}/kubernetes-pod.json
+                '''
+            }
+        }
+        stage('Live corpus capture') {
+            steps {
+                sh '''
+                    set -eu
+                    export EVAL_JOB="evaluation-live-jenkins-${BUILD_NUMBER}"
+                    export EVAL_IMAGE=$(cat "${RESULTS_DIR}/evaluation-image.txt")
+                    .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/post-ingestion.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; s=p["spec"]["template"]["spec"]; c=s["containers"][0]; c["image"]=os.environ["EVAL_IMAGE"]; c["args"]=["capture","--run-id",os.environ["EVAL_JOB"],"--output","/reports/"+os.environ["EVAL_JOB"],"--baseline","/app/data/evaluation/live-baseline-v1.json"]; c["volumeMounts"]=[v for v in c["volumeMounts"] if v["name"]!="references"]; s["volumes"]=[v for v in s["volumes"] if v["name"]!="references"]; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/live-job.yaml","w"))'
+                    kubectl --context idea-lab-p7 -n idea-validator apply -f "${RESULTS_DIR}/live-job.yaml"
+                    kubectl --context idea-lab-p7 -n idea-validator wait --for=condition=complete "job/$EVAL_JOB" --timeout=180s
+                    kubectl --context idea-lab-p7 -n idea-validator logs "job/$EVAL_JOB" > "${RESULTS_DIR}/live-job.log"
+                    kubectl --context idea-lab-p7 -n idea-validator get pods -l "job-name=$EVAL_JOB" -o json > "${RESULTS_DIR}/live-pod.json"
                 '''
             }
         }
     }
     post {
         always {
-            archiveArtifacts artifacts: "${env.EVALUATION_OUTPUT}/**", allowEmptyArchive: true
+            sh 'docker rm -f "idea-lab-p7-eval-db-${BUILD_NUMBER}" >/dev/null 2>&1 || true'
+            script { if (env.RESULTS_READY == 'true') { archiveArtifacts artifacts: "${env.RESULTS_DIR}/**", allowEmptyArchive: true } }
         }
     }
 }

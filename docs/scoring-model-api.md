@@ -36,3 +36,8 @@ $env:SCD_M10_BROWSER_TEST = "1"
 $env:SCD_UI_URL = "http://127.0.0.1:8088"
 npm run test:browser -- m10-live.spec.js
 ```
+### Pending context-budget correction
+
+The integration branch proposes a 1,536-token local context with 160 tokens reserved for output. The engine measures the actual chat-template token count and removes only an unqualified duplicate whose source, origin and full quote exactly match an admissible record. It retains all qualifying IDs, complete qualifying quotations, rubric anchors and nonduplicate counterevidence; if these cannot fit it abstains. In a tokenizer-only replay of the recovered browser request, feasibility and learning used 1,192 and 1,182 input tokens respectively, with six admissible IDs each. Both exceeded the prior 864-token input allowance and fit the proposed 1,376-token allowance.
+
+This is a source and tokenizer test, not a validated model result. Two native CUDA attempts were stopped when C: became critically low; no corrected model score or browser pass was obtained, and no image was built or deployed for this change. The deterministic M9 backend remains the default.
