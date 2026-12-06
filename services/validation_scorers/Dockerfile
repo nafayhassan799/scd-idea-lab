@@ -5,6 +5,9 @@ COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r services/scouts/requirements.txt
 
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade \
+    libssl3t64 openssl openssl-provider-legacy libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /install /usr/local
