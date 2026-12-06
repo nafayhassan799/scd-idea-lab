@@ -19,3 +19,4 @@ test-results/
 /.idea-lab-data/
 /delivery-results/
 /evaluation-results/
+/scoring-hand-checks-combined.json
