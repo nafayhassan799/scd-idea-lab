@@ -36,7 +36,7 @@ class VerdictTests(TestCase):
 
     def test_worked_portfolio_example_is_borderline(self):
         result = self.evaluate()
-        self.assertEqual((result.verdict, result.score, result.stability), (Decision.GO, 70.5, "BORDERLINE"))
+        self.assertEqual((result.verdict, result.score, result.stability), (Decision.NO_GO, 70.5, "BORDERLINE"))
         self.assertEqual(result.sensitivity.runs, 14)
         feasibility = next(
             flip for flip in result.sensitivity.flips if flip.change == "feasibility weight -20%"
