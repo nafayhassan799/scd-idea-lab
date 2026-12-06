@@ -10,7 +10,7 @@ For issue #18, an explicitly approved browser run collected three GitHub issues 
 
 An Irtaza-only preliminary calculation on the ten saved student queries and their pooled, user-confirmed AI-assisted snippet grades gives nDCG@5 of 0.281510 keyword, 0.552363 vector and 0.433604 hybrid; P@5 is 0.50, 0.78 and 0.66 respectively. Grade 1 or above counts as relevant. The calculation matches each judgment to the saved card and evidence ID; recall uses the judged pool, not the entire corpus. These are not independently blinded grades or a joint 20-query result, and the original responses came from Nafay's shared-index run.
 
-Nafay subsequently supplied an aggregate for 20 queries reporting nDCG@5 of 0.2643 keyword, 0.6459 vector and 0.4552 hybrid, and precision@5 of 0.41, 0.82 and 0.64. He reported 381 judgments and 303 distinct citations verified on the shared index. The archive did not include the underlying joint query responses and grades; these are teammate-reported values, not independently recomputed results. Recall is relative to the judged pool.
+Nafay subsequently supplied the raw responses and grades for all 20 queries. Offline recomputation of 381 judgments matched nDCG@5 of 0.2643 keyword, 0.6459 vector and 0.4552 hybrid, and precision@5 of 0.41, 0.82 and 0.64. Irtaza's grades were accepted after AI suggestions; Nafay's preparation method was not independently established. The completed judgments have 302 distinct evidence IDs, with 303 in the original pool before deduplication. All 303 match the separately recovered M6 index; the shared revision was not queried live during this offline check. Recall is relative to the judged pool.
 
 ## Fine-tuning and scoring
 
