@@ -1,4 +1,4 @@
-﻿# Scheduling source proposal — not authorized for collection
+# Reviewed scheduling discussion evidence
 
 The existing corpus contains the Thunderbird Appointment family at `card_8d750dba58fc6713d6a549cb5b45d70e`, linked to `https://github.com/thunderbird/appointment`. A Codex-assisted read-only review on 2026-12-06 identified GitHub issues #722, #1040 and #905 and Hacker News comment #47786264 as a small, directly related candidate scope. The GitHub API identifies the three issue authors as contributors or members. The Hacker News comment identifies its author as the project head, and GitHub issue #722 has the same public account name.
 
@@ -20,7 +20,20 @@ M6 has an internal ingestion endpoint, disabled unless configured with a distinc
 
 A coordinator helper reads the approved plan from the lease-holding M3 worker, fetches only its approved M5 targets and rechecks the lease and plan before calling M6. Synthetic tests verify that a missing approval or lost lease prevents indexing. A controlled synthetic cross-service test exercised this helper through the real M5 and M6 handlers against a separate PostgreSQL database; the subsequent limited live deployment is described below.
 
-## Live measurement, 2026-12-06
+## Enable collection on an isolated deployment
+
+Load the canonical product family before enabling collection. Mount the same reviewed JSON file read-only in Orchestrator (M3), Tools (M5), and Knowledge (M6). Set the policy path independently for each service.
+
+| Service | Configuration |
+| --- | --- |
+| M3 | `DISCUSSION_COLLECTION_ENABLED=1`, `DISCUSSION_POLICY`, `KB_API_URL=http://kb:8000`, and `KB_DISCUSSION_TOKEN` |
+| M5 | `TOOLS_DISCUSSION_ALLOWLIST` |
+| M6 | `KB_DISCUSSION_POLICY` and the same `KB_DISCUSSION_TOKEN` as M3 |
+| UI | Build with `VITE_DISCUSSION_COLLECTION=1` to display the scheduling option. |
+
+Use a dedicated secret for the M6 write token. On Kubernetes, apply [the optional M3-to-M6 network policy](../../k8s/validation/discussion-policy.yaml) after configuring the services. A user must still approve the exact plan in the browser before any requests run.
+
+## Irtaza's Phase 7 live measurement, 2026-12-06
 
 In the isolated browser stack, Codex acting on Irtaza's authorization approved the exact four-link M3 plan in run `1800617426b844ab81d5188f00584e06`. M5 made three GitHub issue requests and one HN comment request: five pages, four steps, no retries, $0.00 hosted spend. M6 indexed four genuine citations: `ev_b44635e8bdbc79dcda1a951090372044` (#1040), `ev_f771a4de2af4fc94c8bde73e7bdf8d2f` (#722), `ev_43dc705f3c18f368132a9ef6531a6607` (#905), and `ev_a42d2d8ad1dd95e306706ee2f45d6172` (HN #47786264). All map to canonical card `card_8d750dba58fc6713d6a549cb5b45d70e` and the product's same origin `origin_7e7dae17c940f2765914e2b7b018a636`. All have published dates; the HN item has no updated date. The evidence references are not independent customers.
 

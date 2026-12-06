@@ -39,7 +39,11 @@ from services.orchestrator import challenges as claim_review
 from services.orchestrator.discovery import discover as plan_discovery
 from services.orchestrator.discussion import collect_and_index, discussion_budget
 from services.orchestrator.guidance import recorded_budget
-from services.orchestrator.live import DISCUSSION_COLLECTION_SECONDS, LIVE_BUDGET, LiveServices
+from services.orchestrator.live import (
+    DISCUSSION_COLLECTION_SECONDS,
+    LIVE_BUDGET,
+    LiveServices,
+)
 from services.orchestrator.live import requests as live_requests
 from services.orchestrator.live_discovery import discover as plan_live_discovery
 from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns

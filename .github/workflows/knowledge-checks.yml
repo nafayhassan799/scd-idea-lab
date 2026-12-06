@@ -75,10 +75,13 @@ jobs:
           echo "KB_EVAL_DATABASE_URL=postgresql://kb:fixture-only@127.0.0.1:$PG_PORT/kb_eval" >> "$GITHUB_ENV"
           echo "KB_TEST_DATABASE_URL=postgresql://kb:fixture-only@127.0.0.1:$PG_PORT/kb_test" >> "$GITHUB_ENV"
           echo "KB_TEST_REDIS_URL=redis://127.0.0.1:$REDIS_PORT/0" >> "$GITHUB_ENV"
-      - name: Create dedicated test database
-        run: python -c 'import os,psycopg; db=psycopg.connect(os.environ["KB_EVAL_DATABASE_URL"],autocommit=True); db.execute("CREATE DATABASE kb_test")'
+          echo "KB_DISCUSSION_TEST_DSN=postgresql://kb:fixture-only@127.0.0.1:$PG_PORT/p7_origin_mapping_test" >> "$GITHUB_ENV"
+      - name: Create dedicated test databases
+        run: |
+          python -c 'import os,psycopg; db=psycopg.connect(os.environ["KB_EVAL_DATABASE_URL"],autocommit=True); db.execute("CREATE DATABASE kb_test"); db.execute("CREATE DATABASE p7_origin_mapping_test")'
       - run: python -m unittest discover -s tests -p test_knowledge.py -v
       - run: python -m unittest discover -s tests -p test_trends.py -v
+      - run: python -m unittest discover -s tests -p 'test_discussion*.py' -v
       - run: python -m unittest discover -s tests -p test_validation_scorers.py -v
       - run: python -m unittest discover -s tests -p test_scoring_model.py -v
       - shell: bash
@@ -96,6 +99,7 @@ jobs:
           kubectl create namespace idea-validator
           kubectl label namespace idea-validator pod-security.kubernetes.io/enforce=restricted
           kubectl apply --dry-run=server --validate=strict -k k8s/validation
+          kubectl apply --dry-run=server --validate=strict -f k8s/validation/discussion-policy.yaml
           kubectl apply --dry-run=server --validate=strict -k k8s/model
           kubectl apply --dry-run=server --validate=strict -f k8s/model/hosted-policy.yaml
           kubectl apply --dry-run=server --validate=strict -k k8s/evaluation

@@ -320,7 +320,7 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
         policy = DiscussionPolicy(frozenset({("github_issue", "fixture/product#7", "scheduling", "origin-a")}),
                                   "card-fixture", "source-fixture")
         settings = LiveServices("http://validation:8000", "s" * 40, "http://tools:8000", "a" * 40,
-                                "b" * 40, "w" * 40, "http://kb:8000", policy)
+                                "b" * 40, discussion_write_token="w" * 40, discussion_policy=policy)
         body = {**self.body, "title": "Schedule for student clubs", "fixture": "live", "live": {
             "audience": "student clubs", "feature": "meeting scheduling", "discussion": {
                 "topic": "scheduling", "card_id": "card-fixture", "product_source_id": "source-fixture",
