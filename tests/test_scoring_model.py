@@ -290,6 +290,18 @@ class HostedLedgerTests(TestCase):
         self.assertEqual(error.exception.error.code, "budget_exhausted")
         self.assertEqual(self.transport.calls, [])
 
+    def test_attested_free_run_still_requires_approval_and_respects_zero_budget(self):
+        self.provider = HostedProvider(self.ledger, self.transport, "fixture-only", PriceCeilings(0, 0))
+        self.store.budget(BudgetRequest(scope=SCOPE, pages=8, steps=16, approval_id="approval-1"))
+        free = self.allowance.model_copy(update={"requests": 1, "usd_micros": 0})
+        self.ledger.budget(free)
+        reply = self.provider.inference(self.body)
+        self.assertEqual(reply.accounted_usd_micros, 0)
+        self.assertEqual(len(self.transport.calls), 1)
+        with self.assertRaises(SourceFailure) as error:
+            self.provider.inference(self.body.model_copy(update={"request_id": "another-attempt"}))
+        self.assertEqual(error.exception.error.code, "budget_exhausted")
+
     def test_distinct_credential_and_concurrent_duplicate(self):
         self.enroll()
         with TestClient(create_tools(hosted=self.provider, inference_token=INFERENCE_TOKEN,
