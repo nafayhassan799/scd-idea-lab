@@ -58,6 +58,8 @@ jobs:
           SCD_TEST_GATEWAY_URL: http://127.0.0.1:8002
       - run: npm run test:browser
         working-directory: services/ui
+      - if: failure() && env.POSTGRES_PASSWORD != ''
+        run: docker compose -p scd-ci -f docker-compose.yml -f tests/compose.postgres.yml logs --no-color --tail=100 orchestrator
       - if: always() && env.POSTGRES_PASSWORD != ''
         run: docker compose -p scd-ci -f docker-compose.yml -f tests/compose.postgres.yml down --volumes
   ui-components:

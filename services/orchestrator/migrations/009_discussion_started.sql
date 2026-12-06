@@ -1,1 +1,1 @@
-ALTER TABLE discussion_approvals ADD COLUMN started boolean NOT NULL DEFAULT false;
+ALTER TABLE discussion_approvals ADD COLUMN IF NOT EXISTS started boolean NOT NULL DEFAULT false;
