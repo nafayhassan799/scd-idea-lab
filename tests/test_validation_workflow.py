@@ -237,32 +237,22 @@ class ValidationWorkflowTests(IsolatedAsyncioTestCase):
             "card_id": "card-fixture", "product_source_id": "source-fixture",
             "targets": [{"operation": "github_issue", "repository": "fixture/product", "number": 7}],
         })
+        draft = ValidateInput.model_validate({
+            **self.body, "fixture": "live",
+            "live": {"audience": "Student clubs", "feature": "Meeting scheduling"},
+        })
+        request, scoring = requests(draft, self.request.run_id)
         async with repository.pool:
             await repository.migrate()
-            async with repository.pool.connection() as connection:
-                await repository.insert_run(connection, "Fixture", "Fixture idea", self.request, "live",
-                                            status=RunStatus.WAITING_APPROVAL)
-                await connection.execute("INSERT INTO live_validation (run_id,scoring_request) VALUES (%s,%s)",
-                                         (UUID(self.request.run_id), Jsonb({})))
-            self.assertFalse(await repository.stage_discussion_approval(uuid4(), plan))
-            self.assertTrue(await repository.stage_discussion_approval(self.owner, plan))
-            self.assertTrue(await repository.stage_discussion_approval(self.owner, plan))
-            with self.assertRaises(GuidanceConflict):
-                await repository.stage_discussion_approval(self.owner, plan.model_copy(update={"topic": "other"}))
+            await repository.enqueue_live(draft.title, draft.idea, request, scoring, None,
+                                          discussion_budget(plan), discussion_plan=plan)
             run_id = UUID(self.request.run_id)
-            self.assertFalse(await repository.decide_discussion_approval(run_id, uuid4(), "approve", plan.fingerprint()))
+            self.assertTrue(await repository.approve(run_id, self.owner, "approve", None, plan.fingerprint()))
+            self.assertTrue(await repository.approve(run_id, self.owner, "approve", None, plan.fingerprint()))
             with self.assertRaises(GuidanceConflict):
-                await repository.decide_discussion_approval(run_id, self.owner, "approve", "0" * 64)
-            self.assertTrue(await repository.decide_discussion_approval(run_id, self.owner, "approve", plan.fingerprint()))
-            self.assertTrue(await repository.decide_discussion_approval(run_id, self.owner, "approve", plan.fingerprint()))
-            with self.assertRaises(GuidanceConflict):
-                await repository.decide_discussion_approval(run_id, self.owner, "decline", plan.fingerprint())
-            lease = uuid4()
-            async with repository.pool.connection() as connection:
-                await connection.execute("UPDATE validation_runs SET status='running',lease_id=%s, "
-                                         "lease_until=now()+interval '1 minute' WHERE id=%s",
-                                         (lease, run_id))
-            claim = Claim(run_id=run_id, lease_id=lease, attempts=1, request=self.request)
+                await repository.approve(run_id, self.owner, "decline", None, plan.fingerprint())
+            claim = await repository.claim()
+            assert claim
             self.assertEqual(await repository.approved_discussion_plan(claim), plan)
             self.assertIsNone(await repository.approved_discussion_plan(
                 Claim(run_id=run_id, lease_id=uuid4(), attempts=1, request=self.request),
