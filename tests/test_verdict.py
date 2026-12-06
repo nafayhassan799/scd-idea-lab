@@ -63,6 +63,22 @@ class VerdictTests(TestCase):
                 self.assertEqual(result.gates[1].status, "not_checked")
                 self.assertIsNone(result.score)
 
+    def test_cross_platform_discussions_from_one_origin_do_not_pass_evidence_gate(self):
+        # Different public URLs and platforms cannot turn one reviewed origin
+        # into three independent sources.
+        for index, item in enumerate(self.payload["evidence"]):
+            item["independent_source_id"] = "reviewed-project-origin"
+            item["source"] = "github" if index < 2 else "hackernews"
+        self.payload["evidence"].append({
+            **self.payload["evidence"][0],
+            "evidence_id": "discussion-fourth", "card_id": "card-a",
+            "source": "hackernews", "url": "https://news.ycombinator.com/item?id=123",
+        })
+        result = self.evaluate()
+        self.assertEqual(result.verdict, Decision.INSUFFICIENT)
+        self.assertEqual(result.gates[0].status, "fail")
+        self.assertIn("1 independent sources across 2 platforms", result.gates[0].reason)
+
     def test_feasibility_at_and_above_capacity(self):
         self.payload["estimated_effort"]["hours"] = 80
         self.assertEqual(self.evaluate().gates[1].status, "pass")

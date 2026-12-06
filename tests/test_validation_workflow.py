@@ -72,6 +72,31 @@ class LiveScoringBudgetTests(IsolatedAsyncioTestCase):
 
 @skipUnless(DATABASE, "Requires an isolated Postgres test instance")
 class ValidationWorkflowTests(IsolatedAsyncioTestCase):
+    async def test_discussion_migration_histories_can_be_reconciled(self):
+        repository = PostgresRuns(self.database_url)
+        async with repository.pool:
+            await repository.migrate()
+            for missing in (
+                ["008_discussion_approvals.sql", "009_discussion_started.sql"],
+                ["010_discussion_approvals.sql", "011_discussion_started.sql"],
+            ):
+                async with repository.pool.connection() as connection:
+                    await connection.execute(
+                        "DELETE FROM orchestrator_migrations WHERE filename = ANY(%s)", (missing,),
+                    )
+                await repository.migrate()
+                async with repository.pool.connection() as connection:
+                    row = await (await connection.execute(
+                        "SELECT count(*) AS count FROM information_schema.columns "
+                        "WHERE table_schema = current_schema() AND table_name = 'discussion_approvals' "
+                        "AND column_name = 'started'",
+                    )).fetchone()
+                    self.assertEqual(row["count"], 1)
+
+
+
+
+
     @classmethod
     def setUpClass(cls):
         if sys.platform == "win32":

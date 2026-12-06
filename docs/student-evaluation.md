@@ -1,6 +1,6 @@
 # Student evaluation checklist
 
-The actual student work is pending for both Irtaza Abid and Nafay Hassan. The provided scenarios and model labels are AI-assisted candidates or declared rule fixtures. Keep independent judgments private until both students finish. Check the actual evidence and rubric anchors before recording labels.
+Blank, separate reviewer materials are available in [student evaluation forms](student-evaluation-forms/README.md). Copy them to the ignored working area before entering answers. The actual student work is pending for both Irtaza Abid and Nafay Hassan. The provided scenarios and model labels are AI-assisted candidates or declared rule fixtures. Keep independent judgments private until both students finish. Check the actual evidence and rubric anchors before recording labels.
 
 | Work | Irtaza | Nafay |
 | --- | --- | --- |

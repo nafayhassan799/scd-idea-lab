@@ -1,0 +1,242 @@
+[
+  {
+    "example_id": "family-f2b8db1e17d8-competition",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-f2b8db1e17d8-feasibility",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-f2b8db1e17d8-learning",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-2846cad2fe5f-demand_pain",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-2846cad2fe5f-differentiation",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-2846cad2fe5f-risk",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-c3cf2851d1b6-competition",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-c3cf2851d1b6-feasibility",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-c3cf2851d1b6-learning",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-380782d13e85-demand_pain",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-380782d13e85-differentiation",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-380782d13e85-risk",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-b9a82d2dbb5a-competition",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-b9a82d2dbb5a-feasibility",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-b9a82d2dbb5a-learning",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-d4ca3542366e-demand_pain",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-d4ca3542366e-differentiation",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-d4ca3542366e-risk",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-14c913de1f93-competition",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-14c913de1f93-feasibility",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-14c913de1f93-learning",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-8b99299f5124-demand_pain",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-8b99299f5124-differentiation",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-8b99299f5124-risk",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-88adee63444f-competition",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-88adee63444f-feasibility",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-88adee63444f-learning",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-6c89c2674fe5-demand_pain",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-6c89c2674fe5-differentiation",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  },
+  {
+    "example_id": "family-6c89c2674fe5-risk",
+    "reviewer": "nafay",
+    "score": null,
+    "confidence": null,
+    "evidence_ids": [],
+    "notes": ""
+  }
+]

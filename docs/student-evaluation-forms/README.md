@@ -1,0 +1,5 @@
+# Independent student evaluation materials
+
+These are blank, unreviewed templates. Copy your own folder to the ignored `.idea-lab-data/evaluation/student-forms/` working area before entering answers; do not edit the committed templates. Each student works independently and should keep their completed answers private until both have finished. The scoring worksheets contain only each student’s 30 assigned cases. An empty score with empty notes is unfinished, not an abstention.
+
+Each student supplies ten original retrieval queries and judgments against the same live index revision; writes 150 original contribution records following `docs/model-dataset.md`; completes their 30 scoring reviews; and independently labels every verdict case. After both finish, concatenate the two scoring JSON arrays into one 60-record list and use the documented validation tools. Reconcile verdict judgments separately only afterward. Do not commit completed private forms or populate them with AI-generated judgments. See `docs/student-evaluation.md` for commands, rules and pending human work.
