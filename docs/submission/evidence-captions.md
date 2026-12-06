@@ -12,7 +12,7 @@ No screenshots are claimed here unless a file is linked. Capture from the preser
 | NetworkPolicy: ?M5 could reach its allowed endpoint while a non-M5 pod was denied.? | `docs/phase7-progress.md` and archived logs; screenshot pending. |
 | Profile, Discover, verdict, Challenge, what-if v2, insufficient evidence | Nafay to capture each current shared integration UI. |
 | Trace, dashboard, drift | Capture a real run and `data/evaluation/runs/phase6/live-drift.json`; distinguish old snapshots. |
-| Retrieval and model comparison | Capture actual retrieval after human evaluation. The 60-case local base/tuned comparison is recorded in `docs/model-evaluation.md`; hosted comparison is still pending authorization and execution. |
+| Retrieval and model comparison | Capture actual retrieval and the completed 60-case synthetic base/tuned/hosted comparison in `docs/model-evaluation.md`. Irtaza-only pooled retrieval metrics are preliminary and AI-assisted; the joint study remains pending. Hosted and local inputs differ because M5 filters some fields; Free-plan status was confirmed by Irtaza. |
 | Discussion approval and affiliation | Browser run `1800617426b844ab81d5188f00584e06`; screenshot pending, see `docs/discussion-evidence/README.md`. |
 
 No screenshots were invented or recreated for this index.

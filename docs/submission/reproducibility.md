@@ -36,7 +36,7 @@ See `evaluation/README.md` and the separately assigned forms. Once both students
 python -m jobs.evaluation validate-retrieval docs/submission/evaluation/irtaza/retrieval.json docs/submission/evaluation/nafay/retrieval.json
 ```
 
-Do not run the completed-academic-evaluation command or report before real student reviews exist. The hosted model comparison additionally needs an explicitly authorized provider and budget. Use `docs/student-evaluation.md` and `docs/model-dataset.md` for the scoring and verdict import contracts.
+Do not claim a completed academic evaluation without the required verified student reviews. The hosted comparison was authorized on the Free plan with a $0 cap and run using the in-process M5 provider; the standard application configuration still requires positive price ceilings. See `docs/model-evaluation.md` for accounting and prompt differences, and use `docs/student-evaluation.md` and `docs/model-dataset.md` for scoring and verdict import contracts.
 
 ## Selected model checksum
 
