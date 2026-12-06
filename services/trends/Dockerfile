@@ -5,10 +5,11 @@ COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
 COPY services/trends/requirements.txt ./services/trends/requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r services/trends/requirements.txt
 
-FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade \
-    libssl3t64 openssl openssl-provider-legacy libzstd1 \
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3.12 ca-certificates libstdc++6 libgomp1 \
+    && ln -s /usr/bin/python3.12 /usr/local/bin/python \
     && rm -rf /var/lib/apt/lists/*
+ENV PYTHONPATH=/usr/local/lib/python3.12/site-packages
 WORKDIR /app
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && install -d -o app -g app -m 0700 /var/lib/scd-trends

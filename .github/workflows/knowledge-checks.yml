@@ -34,6 +34,13 @@ jobs:
           if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); fi
           docker build "${args[@]}" .
           test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = 10001
+      - name: Smoke-test packaged evaluation
+        if: matrix.service == 'evaluation'
+        run: docker run --rm scd-evaluation:${{ github.sha }} fixture --output /reports/fixture
+      - name: Smoke-test packaged model runtime
+        if: matrix.service == 'model'
+        run: |
+          docker run --rm --entrypoint python scd-model:${{ github.sha }} -c 'import torch, transformers; from services.scoring_model import main; assert torch.tensor([1, 2]).sum().item() == 3'
       - uses: ./.github/actions/image-scan
         with:
           image: scd-${{ matrix.service }}:${{ github.sha }}
