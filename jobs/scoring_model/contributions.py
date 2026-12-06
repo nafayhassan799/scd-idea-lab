@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Literal
 
+from pydantic import model_validator
+
 from jobs.scoring_model.artifacts import sha256
 from jobs.scoring_model.corpus_provenance import (
     CorpusManifest,
@@ -23,8 +25,15 @@ from jobs.scoring_model.dataset import (
 class Contribution(ScoringExample):
     dataset_version: Literal["m10-student-contributions-v1"] = "m10-student-contributions-v1"
     split: Literal["train"] = "train"
-    label_provenance: Literal["student_authored", "ai_assisted_student_judgment"] = "student_authored"
+    label_provenance: Literal["student_authored", "ai_assisted_student_judgment", "ai_generated"] = "student_authored"
     author: Literal["Irtaza Abid", "Nafay Hassan"]
+
+    @model_validator(mode="after")
+    def label_matches_provenance(self) -> "Contribution":
+        expected = "codex-rubric-draft" if self.label_provenance == "ai_generated" else "student-rubric-label"
+        if self.target.model != expected:
+            raise ValueError("Label model does not match its declared provenance.")
+        return self
 
 
 def audit(
@@ -53,7 +62,8 @@ def audit(
             raise ValueError(f"{author} must contribute 150 examples; received {len(rows)}.")
         for row in rows:
             idea = row.task.idea
-            if row.author != author or row.target.model != "student-rubric-label":
+            expected_model = "codex-rubric-draft" if row.label_provenance == "ai_generated" else "student-rubric-label"
+            if row.author != author or row.target.model != expected_model:
                 raise ValueError(f"Incorrect authorship metadata for {row.example_id}.")
             if row.example_id in ids or row.family_id in occupied:
                 raise ValueError(f"Example or family overlaps a pinned partition: {row.example_id}.")
@@ -83,6 +93,7 @@ def audit(
             "complete": len(rows) == 150,
             "corpus_examples": sum(row.evidence_provenance == "corpus_snapshot" for row in rows),
             "ai_assisted_examples": sum(row.label_provenance == "ai_assisted_student_judgment" for row in rows),
+            "ai_generated_examples": sum(row.label_provenance == "ai_generated" for row in rows),
         }
         if any(row.evidence_provenance == "corpus_snapshot" for row in rows):
             assert manifest is not None and corpus_manifest is not None and snapshot_sha256 is not None

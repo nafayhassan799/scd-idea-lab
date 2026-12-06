@@ -544,9 +544,10 @@ The first contribution remains a private draft awaiting evidence verification an
 ## Contribution progress counter
 
 - Target: 150 attributed student scoring contributions.
-- Student judgments supplied: 11; the first is awaiting a full M6 citation.
-- Partial contribution audit passed: 10 of 150 structured records. These remain unreviewed; passing the checker does not establish independent authorship or final dataset acceptance.
-- Contributions 2-11: ten student judgments recorded for AI-proposed ideas, with each cited source checked against previously supplied M6 responses and the pinned source snapshot. The shared hypothetical scenario and its assumptions were confirmed by the student.
-- Contributions 12-21: a new unscored batch of ten AI-proposed cases is ready, with stronger directly relevant source passages and duplicate checks against existing work.
+- Student judgments supplied: 11; the first is awaiting a full M6 citation. The separate 30 hand-checks remain separate from the contribution drafts; the preparation method for some submitted human judgments is unverified.
+- Partial contribution audit passed: 149 of 150 structured records, comprising ten student judgments on AI-assisted cases and 139 AI-generated labels. These are unreviewed draft records, not accepted training data.
+- Contributions 12-150: ten individually drafted labels and 129 template-generated labels over 22 new idea families, all from saved M6 responses and the pinned snapshot. All six dimensions occur, but the 149 records have 77 abstentions and no score of 5; this is not the guide's required full score-level coverage. Scores 1 and 3 each appear only once. The templates intentionally test comparable features and require further evidence and independent quality assessment before training. A private, unreviewed chat-format export and separate line-by-line provenance are available.
+- The checker screens family identity and lexical similarity against known local partitions and verdict families; this cannot prove semantic non-duplication or compare unavailable submissions by the other student. Family-level splitting and all 60 human hand-checks still require verification for the final shared dataset.
+- Section 6.1 of the guide specifies hosted-model draft labels. Codex drafted these labels in the current session; 129 additionally use a transparent deterministic template. Whether this workflow satisfies the guide's hosted-model wording remains to be established. No separate hosted provider or comparison was authorized or run.
 - Fresh live M6 access was unavailable; the batches use saved, revision-pinned M6 responses. Private profiles, evidence manifests, drafts and judgments remain outside Git.
 - Provenance distinguishes independently student-authored records from AI-assisted ideas or evidence selection followed by an actual student judgment.

@@ -137,3 +137,15 @@ class CorpusContributionProvenanceTests(TestCase):
         self.assertEqual(receipt["ai_assisted_examples"], 150)
         self.assertEqual(receipt["corpus_index_revision"], REVISION)
         self.assertEqual(receipt["corpus_snapshot_sha256"], self.digest)
+
+    def test_ai_generated_labels_are_not_student_judgments(self):
+        from jobs.scoring_model.contributions import Contribution
+
+        row = candidate().model_dump(mode="json")
+        row.update(dataset_version="m10-student-contributions-v1", split="train",
+                   label_provenance="ai_generated", author="Irtaza Abid")
+        row["target"]["model"] = "codex-rubric-draft"
+        self.assertEqual(Contribution.model_validate(row).label_provenance, "ai_generated")
+        row["target"]["model"] = "student-rubric-label"
+        with self.assertRaises(ValidationError):
+            Contribution.model_validate(row)
