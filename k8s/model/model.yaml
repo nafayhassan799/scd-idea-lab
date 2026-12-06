@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: model
+spec:
+  selector: {app: model}
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: model}
+  template:
+    metadata:
+      labels: {app: model}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: idea-lab/model:local
+          ports:
+            - {name: http, containerPort: 8000}
+          env:
+            - name: MODEL_API_TOKEN
+              valueFrom:
+                secretKeyRef: {name: model-api-credentials, key: token}
+            - name: MODEL_EXPECTED_ID
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: expected-id}
+            - name: MODEL_DEPLOYMENT_ID
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: deployment-id}
+            - {name: MODEL_DEVICE, value: cpu}
+            - name: MODEL_CPU_DTYPE
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: cpu-dtype, optional: true}
+            - name: MODEL_LOCAL_SECONDS
+              valueFrom:
+                configMapKeyRef: {name: m10-runtime, key: local-seconds, optional: true}
+            - {name: MODEL_ARTIFACT_DIR, value: /model/merged}
+          volumeMounts:
+            - {name: artifacts, mountPath: /model, readOnly: true}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: "2", memory: 7Gi}
+            limits: {cpu: "4", memory: 8Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: artifacts
+          persistentVolumeClaim: {claimName: m10-artifacts, readOnly: true}

@@ -13,3 +13,7 @@ test-results/
 !.env.example
 /Project.pdf
 /Project_Guide.pdf
+/.scd-tools/
+/.idea-lab-data/
+/delivery-results/
+/evaluation-results/

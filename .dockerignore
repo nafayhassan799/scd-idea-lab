@@ -1,4 +1,6 @@
 .git
+delivery-results/
+evaluation-results/
 .venv
 **/__pycache__
 **/node_modules
@@ -8,3 +10,6 @@
 .env
 .env.*
 *.pdf
+.scd-tools
+.idea-lab-data
+**/*.sqlite3*

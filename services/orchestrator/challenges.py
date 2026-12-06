@@ -2,9 +2,22 @@ from uuid import uuid4
 
 import httpx2
 
-from contracts.challenge import CheckClaim, ClaimReview, CompletedChallenge
+from contracts.challenge import (
+    CheckClaim,
+    ClaimReview,
+    CompletedChallenge,
+    LiveClaimReview,
+)
+from contracts.scouting import Scope
 from contracts.validation import RunStarted, RunWhatIfContext
-from contracts.verdict import Abstention, Dimension, ScoredDimension, VerdictRequest
+from contracts.validation_scoring import ValidationRequest, ValidationResponse
+from contracts.verdict import (
+    Abstention,
+    Dimension,
+    DimensionResult,
+    ScoredDimension,
+    VerdictRequest,
+)
 
 
 def check_input(base: RunWhatIfContext, dimension: Dimension) -> CheckClaim | None:
@@ -34,8 +47,11 @@ def check_input(base: RunWhatIfContext, dimension: Dimension) -> CheckClaim | No
     )
 
 
-async def review(client: httpx2.AsyncClient, payload: CheckClaim) -> ClaimReview:
-    response = await client.post("/check", json=payload.model_dump(mode="json"))
+async def review(client: httpx2.AsyncClient, payload: CheckClaim, *,
+                 live: bool = False, reproduced: DimensionResult | None = None) -> ClaimReview:
+    path = "/check/live" if live else "/check"
+    body = LiveClaimReview(claim=payload, reproduced=reproduced) if live else payload
+    response = await client.post(path, json=body.model_dump(mode="json"))
     response.raise_for_status()
     result = ClaimReview.model_validate_json(response.content)
     checked = {item.evidence_id for item in payload.evidence}
@@ -80,3 +96,27 @@ def complete(
     )
     record.new_run = RunStarted(run_id=run_id, idea_id=base.idea_id, version=version)
     return record, revision
+
+
+def revise_live(
+    scoring: ValidationRequest, scored: ValidationResponse, revision: VerdictRequest, dimension: Dimension,
+) -> tuple[ValidationRequest, ValidationResponse]:
+    scope = Scope(kind="run", id=revision.run_id)
+    next_request = scoring.model_copy(update={
+        "scope": scope, "parent_step": "live-challenge",
+        "idea": scoring.idea.model_copy(update={"version": revision.version}),
+    })
+    replaced = next(slot for slot in revision.scores if slot.dimension == dimension)
+    workers = [
+        worker.model_copy(update={
+            "basis": "0" * 64,
+            "scores": [replaced if slot.dimension == dimension else slot for slot in worker.scores],
+        }) if any(slot.dimension == dimension for slot in worker.scores) else worker
+        for worker in scored.workers
+    ]
+    next_result = ValidationResponse.model_validate({
+        **scored.model_dump(), "scope": scope, "parent_step": next_request.parent_step,
+        "idea_version": revision.version, "verdict_request": revision, "workers": workers,
+        "additional_evidence": [slot.dimension for slot in revision.scores if isinstance(slot, Abstention)],
+    })
+    return next_request, next_result

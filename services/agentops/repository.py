@@ -90,12 +90,18 @@ class OperationalReads:
                     (run_id,),
                 )
             ).fetchall()
+            producer = await (await connection.execute(
+                "SELECT event FROM agentops_producer_steps WHERE run_id = %s "
+                "ORDER BY occurred_at, step_id LIMIT 250",
+                (run_id,),
+            )).fetchall()
         result = row["result"]
         return RunTrace.model_validate(
             {
                 "run": observed(row),
                 "events": events,
                 "challenges": [entry["review"] for entry in reviews],
+                "producer_steps": [entry["event"] for entry in producer],
                 "verdict": fingerprint(VerdictResponse.model_validate(result))
                 if result is not None
                 else None,
@@ -130,7 +136,9 @@ class OperationalReads:
             spend = await (
                 await connection.execute(
                     "SELECT COALESCE(sum((e.event->>'spend_usd')::numeric), 0) AS actual_usd, "
-                    "COALESCE(sum((e.event->'recorded_usage'->>'cost_cents')::integer), 0) AS recorded_cents "
+                    "COALESCE(sum((e.event->'recorded_usage'->>'cost_cents')::integer), 0) AS recorded_cents, "
+                    "count(*) FILTER (WHERE e.event->>'verdict_cache' = 'hit') AS cache_hits, "
+                    "count(*) FILTER (WHERE e.event->>'verdict_cache' = 'miss') AS cache_misses "
                     "FROM validation_run_events e JOIN validation_runs r ON e.run_id = r.id WHERE r.owner_id = %s",
                     (owner,),
                 )
@@ -142,11 +150,15 @@ class OperationalReads:
                     "FROM validation_run_events e JOIN validation_runs r ON e.run_id = r.id WHERE r.owner_id = %s "
                     "UNION ALL "
                     "SELECT 'critic' AS agent, (c.review->>'duration_ms')::double precision AS duration "
-                    "FROM validation_claim_challenges c JOIN validation_runs r ON c.run_id = r.id WHERE r.owner_id = %s"
+                    "FROM validation_claim_challenges c JOIN validation_runs r ON c.run_id = r.id WHERE r.owner_id = %s "
+                    "UNION ALL "
+                    "SELECT p.event->>'agent', (p.event->>'latency_ms')::double precision "
+                    "FROM agentops_producer_steps p JOIN validation_runs r ON p.run_id = r.id "
+                    "WHERE r.owner_id = %s AND COALESCE(p.event->>'status', '') <> 'reused'"
                     ") SELECT agent, count(*) AS calls, avg(duration) AS average_ms, "
                     "percentile_cont(0.95) WITHIN GROUP (ORDER BY duration) AS p95_ms "
                     "FROM calls WHERE duration IS NOT NULL GROUP BY agent ORDER BY agent",
-                    (owner, owner),
+                    (owner, owner, owner),
                 )
             ).fetchall()
             recent = await (
@@ -156,13 +168,21 @@ class OperationalReads:
                     (owner,),
                 )
             ).fetchall()
+            drift = await (await connection.execute(
+                "SELECT summary FROM agentops_drift_reports ORDER BY observed_at DESC, run_id DESC LIMIT 1",
+            )).fetchone()
         return MetricsDashboard.model_validate(
             {
                 "run_counts": {row["status"]: row["total"] for row in statuses},
                 "verdict_counts": {row["verdict"]: row["total"] for row in verdicts},
                 "budget": budget,
-                "spend": spend,
+                "spend": {key: spend[key] for key in ("actual_usd", "recorded_cents")}
+                if spend
+                else None,
+                "verdict_cache_hits": spend["cache_hits"] if spend else 0,
+                "verdict_cache_misses": spend["cache_misses"] if spend else 0,
                 "latency": latency,
                 "recent_runs": list(map(observed, recent)),
+                "corpus_drift": drift["summary"] if drift else None,
             }
         )

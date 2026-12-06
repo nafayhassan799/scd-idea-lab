@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  selector:
+    app: gateway
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels:
+    runtime: api
+spec:
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: app
+          image: idea-lab/gateway:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: ORCHESTRATOR_API_URL
+              value: http://orchestrator:8000
+            - name: PROFILES_API_URL
+              value: http://profiles:8000
+            - name: AGENTOPS_API_URL
+              value: http://agentops:8000
+            - name: REDIS_URL
+              value: redis://redis:6379/0

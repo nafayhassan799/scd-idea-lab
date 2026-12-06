@@ -1,0 +1,67 @@
+[
+  {
+    "ready": {
+      "status": "ready",
+      "model": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+      "deployment": "m10-service-v1"
+    }
+  },
+  {
+    "example_id": "family-cb4b88e86dec-competition",
+    "split": "validation",
+    "http_status": 200,
+    "route": "local_tuned",
+    "parent_step": "p6-http-0",
+    "latency_ms": 22228,
+    "reference_score": 1.0,
+    "reference_ids": [
+      "ev-1"
+    ],
+    "prediction": {
+      "schema_version": "1",
+      "dimension": "competition",
+      "rubric_version": "m9-validation-v1",
+      "model": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+      "score": 1.0,
+      "confidence": 0.48,
+      "reason": "Two active tools already cover the primary requirement.",
+      "evidence_ids": [
+        "ev-1"
+      ]
+    }
+  },
+  {
+    "example_id": "family-e2f772986a2f-competition",
+    "split": "validation",
+    "http_status": 200,
+    "route": "abstention",
+    "parent_step": "p6-http-1",
+    "latency_ms": 9,
+    "reference_score": null,
+    "reference_ids": [],
+    "prediction": {
+      "schema_version": "1",
+      "dimension": "competition",
+      "rubric_version": "m9-validation-v1",
+      "model": "m10-abstention-v1",
+      "score": null,
+      "confidence": null,
+      "reason": "No qualifying evidence supports this dimension.",
+      "evidence_ids": []
+    }
+  },
+  {
+    "m9_http_client": {
+      "schema_version": "1",
+      "dimension": "competition",
+      "rubric_version": "m9-validation-v1",
+      "model": "qwen2.5-1.5b-m10-63f44df27a93e5dc",
+      "score": 1.0,
+      "confidence": 0.48,
+      "reason": "Two active tools already cover the primary requirement.",
+      "evidence_ids": [
+        "ev-1"
+      ]
+    }
+  }
+]

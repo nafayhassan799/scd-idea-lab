@@ -1,0 +1,55 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: evaluation-post-ingestion
+  namespace: idea-validator
+spec:
+  activeDeadlineSeconds: 300
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app: evaluation-live}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: evaluation
+          image: idea-lab/evaluation:local
+          args: [capture, --run-id, "$(RUN_ID)", --output, "/reports/$(RUN_ID)", --baseline, /references/drift-baseline.json]
+          env:
+            - name: RUN_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.uid}
+            - {name: EVAL_KB_URL, value: "http://kb:8000"}
+            - {name: EVAL_TRENDS_URL, value: "http://trends:8000"}
+            - name: KB_ANALYTICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: kb-analytics-credentials, key: token}
+            - name: TRENDS_API_TOKEN
+              valueFrom:
+                secretKeyRef: {name: trends-api-credentials, key: token}
+          volumeMounts:
+            - {name: reports, mountPath: /reports}
+            - {name: references, mountPath: /references, readOnly: true}
+            - {name: temp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: reports
+          persistentVolumeClaim: {claimName: evaluation-reports}
+        - name: references
+          persistentVolumeClaim: {claimName: evaluation-inputs, readOnly: true}
+        - name: temp
+          emptyDir: {sizeLimit: 64Mi}

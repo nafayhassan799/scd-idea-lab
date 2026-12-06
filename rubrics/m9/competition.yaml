@@ -1,0 +1,35 @@
+dimension: competition
+version: m9-validation-v1
+direction: higher_is_favorable
+evidence_requirements: "Document the same audience and overlap in core features for canonical products."
+confidence_policy: "Use 0–1 as evidence strength. Increase confidence for verified relevant support and lower it for weak, sparse or conflicting evidence."
+counterevidence: "Use evidence of competing offers. Absence from a query is insufficient for a high score."
+structured_example:
+  schema_version: "1"
+  dimension: competition
+  rubric_version: m9-validation-v1
+  model: synthetic-example-only
+  score: null
+  confidence: null
+  reason: "The supplied material lacks admissible evidence for this dimension."
+  evidence_ids: []
+abstention: "Use an explicit abstention when admissible evidence does not support a rating."
+anchors:
+  0:
+    condition: "Multiple strong direct competitors serve the proposed audience, including close feature equivalents."
+    synthetic_example: "Four canonical products explicitly offer the same export workflow to student societies."
+  1:
+    condition: "Direct competitors cover most of the core workflow."
+    synthetic_example: "Two active products explicitly target student societies and cover most of the workflow."
+  2:
+    condition: "A documented direct competitor covers some core requirements."
+    synthetic_example: "One club-oriented product documents the export workflow and other needs remain unverified."
+  3:
+    condition: "A well-covered comparison supports room in a defensible segment."
+    synthetic_example: "One broad tool covers part of a niche workflow and a sampled comparison documents its limits."
+  4:
+    condition: "Comparatively weak alternatives leave room for the proposed segment."
+    synthetic_example: "An independently reviewed competitor set documents limited coverage of the segment."
+  5:
+    condition: "A substantial search and independent evidence support very few effective direct alternatives."
+    synthetic_example: "A broad, dated alternative review confirms that the only direct substitute cannot serve the relevant segment."

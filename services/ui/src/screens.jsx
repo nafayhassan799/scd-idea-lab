@@ -110,10 +110,24 @@ export function ProfileScreen({ profile, api, onSaved }) {
   </>;
 }
 
+const schedulingDiscussions = {
+  topic: 'scheduling',
+  card_id: 'card_8d750dba58fc6713d6a549cb5b45d70e',
+  product_source_id: 'github:524992125',
+  targets: [
+    { operation: 'github_issue', repository: 'thunderbird/appointment', number: 722 },
+    { operation: 'github_issue', repository: 'thunderbird/appointment', number: 1040 },
+    { operation: 'github_issue', repository: 'thunderbird/appointment', number: 905 },
+    { operation: 'hn_comment', item_id: 47786264 },
+  ],
+};
+
 export function ValidateForm({ profile, api, onRun, goProfile }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState({ title: '', idea: '', fixture: 'portfolio' });
+  const [live, setLive] = useState({ audience: '', feature: '', public_search: '', include_discussion: false });
+  const liveMode = draft.fixture === 'live';
 
   function fillExample() {
     setDraft({
@@ -129,7 +143,10 @@ export function ValidateForm({ profile, api, onRun, goProfile }) {
     setBusy(true);
     setError('');
     try {
-      onRun((await api('/validate', { method: 'POST', body: draft })).run_id);
+      const { include_discussion, ...liveFields } = live;
+      const body = liveMode ? { ...draft, live: { ...liveFields, public_search: live.public_search.trim() || null,
+        ...(include_discussion ? { discussion: schedulingDiscussions } : {}) } } : draft;
+      onRun((await api('/validate', { method: 'POST', body })).run_id);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -140,16 +157,33 @@ export function ValidateForm({ profile, api, onRun, goProfile }) {
   return <section className="panel" aria-label="Idea brief">
     <PanelHeading title="Idea brief" detail="Describe the problem and who faces it." action={<button className="button secondary compact" onClick={fillExample}>Use example</button>} />
     <form className="form-stack" onSubmit={submit}>
-      <label>Idea title<input required maxLength={160} placeholder="e.g. Campus import helper"
+      <label>Idea title<input required minLength={liveMode ? 2 : 1} maxLength={liveMode ? 150 : 160} placeholder="e.g. Campus import helper"
         value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-      <label>Idea description<textarea required maxLength={4000} rows={5} placeholder="Who would use this and what would it help them do?"
+      <label>Idea description<textarea required minLength={liveMode ? 5 : 1} maxLength={liveMode ? 1200 : 4000} rows={5} placeholder="Who would use this and what would it help them do?"
         value={draft.idea} onChange={(event) => setDraft({ ...draft, idea: event.target.value })} /></label>
-      <fieldset><legend>Recorded scenario</legend><div className="segments">
-        {[['portfolio', 'Portfolio example'], ['thin-evidence', 'Thin evidence'], ['guided-evidence', 'Guided search']].map(([value, label]) => <label key={value}>
+      <fieldset><legend>Validation mode</legend><div className="segments">
+        {[['portfolio', 'Portfolio example'], ['thin-evidence', 'Thin evidence'], ['guided-evidence', 'Guided search'], ['live', 'Live evidence']].map(([value, label]) => <label key={value}>
           <input type="radio" name="fixture" value={value} checked={draft.fixture === value}
             onChange={() => setDraft({ ...draft, fixture: value })} /><span>{label}</span>
         </label>)}
-      </div><small>{draft.fixture === 'guided-evidence' ? 'Try the clarification and recorded budget decision.' : 'Demo evidence and scores come from the selected scenario.'}</small></fieldset>
+      </div><small>{liveMode ? 'Score against the indexed public evidence.' : draft.fixture === 'guided-evidence' ? 'Try the clarification and recorded budget decision.' : 'Demo evidence and scores come from the selected scenario.'}</small></fieldset>
+      {liveMode && <>
+        <label>Target audience<input required minLength={2} maxLength={96} value={live.audience}
+          onChange={(event) => setLive({ ...live, audience: event.target.value })} /></label>
+        <label>Core feature<input required minLength={2} maxLength={96} value={live.feature}
+          onChange={(event) => setLive({ ...live, feature: event.target.value })} /></label>
+        <label>Public npm search (optional)<input minLength={2} maxLength={80} value={live.public_search}
+          disabled={live.include_discussion}
+          onChange={(event) => setLive({ ...live, public_search: event.target.value })} />
+          <small>Use public keywords. The Tool Layer sends them to npm only after approval.</small>
+        </label>
+        {import.meta.env.VITE_DISCUSSION_COLLECTION === '1' && <>
+          <label><input type="checkbox" checked={live.include_discussion} disabled={!!live.public_search.trim()}
+            onChange={(event) => setLive({ ...live, include_discussion: event.target.checked })} />
+            Review four public scheduling reports about Thunderbird Appointment</label>
+          <small>Review the exact sources and approve their collection before they are read.</small>
+        </>}
+      </>}
       <Notice error>{error}</Notice>
       {profile === null && <div className="notice">Save your student profile to run a validation. <button type="button" className="text-button" onClick={goProfile}>Set up profile</button></div>}
       <button className="button primary" disabled={!profile || busy}>{busy ? 'Starting…' : 'Run validation'}</button>

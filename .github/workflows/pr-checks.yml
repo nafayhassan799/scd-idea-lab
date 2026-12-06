@@ -18,8 +18,10 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-dev.txt
+            requirements-redis.txt
             services/verdict/requirements.txt
             services/profiles/requirements.txt
+            services/scouts/requirements.txt
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check .
       - run: python -m mypy contracts services
@@ -79,7 +81,24 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [ui, gateway, orchestrator, profiles, verdict, critic, ideation, agentops]
+        service: [ui, gateway, orchestrator, profiles, verdict, critic, ideation, agentops, scouts, tools]
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f services/${{ matrix.service }}/Dockerfile -t ${{ matrix.service }}:${{ github.sha }} .
+      - if: matrix.service == 'scouts' || matrix.service == 'tools'
+        run: test "$(docker image inspect --format '{{.Config.User}}' ${{ matrix.service }}:${{ github.sha }})" = 10001
+      - uses: ./.github/actions/image-scan
+        with:
+          image: ${{ matrix.service }}:${{ github.sha }}
+          component: ${{ matrix.service }}
+  kubernetes:
+    name: Kubernetes manifest validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc # v1.14.0
+      - run: kubectl apply -f k8s/namespace.yaml
+      - run: kubectl apply --dry-run=server --validate=strict -k k8s
+      - run: kubectl apply --dry-run=server --validate=strict -k k8s/trends
+      - run: kubectl apply --dry-run=server --validate=strict -k k8s/validation
+      - run: kubectl -n idea-validator create --dry-run=server --validate=strict -f k8s/jobs/kb-ingestion.yaml

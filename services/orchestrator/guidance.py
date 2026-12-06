@@ -18,5 +18,6 @@ def recorded_search(base: VerdictRequest, recorded: VerdictRequest) -> VerdictRe
             "idea_id": base.idea_id,
             "version": base.version,
             "profile": base.profile,
+            "idea_fingerprint": base.idea_fingerprint,
         }
     )

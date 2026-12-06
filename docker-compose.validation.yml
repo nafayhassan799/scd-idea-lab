@@ -1,0 +1,31 @@
+services:
+  kb:
+    networks:
+      - scout-internal
+      - kb-data
+      - trends-internal
+      - validation-internal
+  trends:
+    networks:
+      - trends-internal
+      - validation-internal
+  validation:
+    image: scd-validation:${SCD_VALIDATION_IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: services/validation_scorers/Dockerfile
+    environment:
+      VALIDATION_API_TOKEN: ${VALIDATION_API_TOKEN:?Set VALIDATION_API_TOKEN}
+      KB_API_TOKEN: ${KB_API_TOKEN:?Set KB_API_TOKEN}
+      TRENDS_API_TOKEN: ${TRENDS_API_TOKEN:-}
+      VALIDATION_KB_URL: http://kb:8000
+      VALIDATION_TRENDS_URL: http://trends:8000
+    networks:
+      - validation-internal
+    depends_on:
+      kb:
+        condition: service_healthy
+
+networks:
+  validation-internal:
+    internal: true

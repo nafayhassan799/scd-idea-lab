@@ -5,11 +5,12 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx2
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ValidationError
+from redis.asyncio import Redis
 
 from contracts.accounts import Account, Credentials, Session
 from contracts.agentops import MetricsDashboard, ReplayResult, RunTrace
@@ -33,6 +34,7 @@ from contracts.validation import (
     ValidationDraft,
 )
 from contracts.verdict import ProfileDetails, StudentProfile
+from services.gateway.rate_limits import RateLimits
 from services.request_errors import redact_invalid_input
 
 bearer = HTTPBearer(auto_error=False)
@@ -82,10 +84,16 @@ def create_app(
             httpx2.AsyncClient(
                 base_url=operations_address, timeout=10, trust_env=False
             ) as operations_client,
+            Redis.from_url(
+                environ.get("REDIS_URL", "redis://127.0.0.1:6379/0"),
+                socket_connect_timeout=1,
+                socket_timeout=1,
+            ) as redis,
         ):
             application.state.orchestrator_client = client
             application.state.profiles_client = profiles_client
             application.state.operations_client = operations_client
+            application.state.rate_limits = RateLimits(redis)
             yield
 
     application = FastAPI(title="Idea Generator Gateway", lifespan=lifespan)
@@ -99,6 +107,19 @@ def create_app(
 
     def operations() -> httpx2.AsyncClient:
         return application.state.operations_client
+
+    def limits() -> RateLimits:
+        return application.state.rate_limits
+
+    async def limit_account_requests(
+        request: Request, bucket: str, maximum: int
+    ) -> None:
+        peer = request.client.host if request.client else "unknown"
+        await limits().check(bucket, peer, maximum)
+
+    async def limit_work(user_id: str) -> str:
+        await limits().check("work", user_id, 20)
+        return user_id
 
     async def account_exchange(
         method: str,
@@ -207,11 +228,13 @@ def create_app(
         return {"status": "ready"}
 
     @application.post("/auth/register", status_code=201)
-    async def register(body: Credentials) -> Account:
+    async def register(body: Credentials, request: Request) -> Account:
+        await limit_account_requests(request, "register", 30)
         return await account_result("POST", "/auth/register", Account, body=body)
 
     @application.post("/auth/login")
-    async def login(body: Credentials, response: Response) -> Session:
+    async def login(body: Credentials, response: Response, request: Request) -> Session:
+        await limit_account_requests(request, "login", 60)
         response.headers["Cache-Control"] = "no-store"
         return await account_result("POST", "/auth/login", Session, body=body)
 
@@ -234,11 +257,16 @@ def create_app(
     async def validate(body: ValidationDraft, headers: AuthHeaders) -> RunStarted:
         profile = await get_profile(headers)
         request = ValidateInput(**body.model_dump(), profile=profile)
-        return await exchange("POST", "/validate", RunStarted, profile.user_id, request)
+        return await exchange(
+            "POST", "/validate", RunStarted, await limit_work(profile.user_id), request
+        )
 
     async def run_owner(headers: AuthHeaders) -> str:
         account = await account_result("GET", "/auth/session", Account, headers=headers)
         return str(account.user_id)
+
+    async def limited_owner(headers: AuthHeaders) -> str:
+        return await limit_work(await run_owner(headers))
 
     @application.post("/discover", status_code=202)
     async def discover(body: DiscoverDraft, headers: AuthHeaders) -> DiscoverStarted:
@@ -247,8 +275,8 @@ def create_app(
             "POST",
             "/discover",
             DiscoverStarted,
-            profile.user_id,
-            DiscoverInput(niche=body.niche, profile=profile),
+            await limit_work(profile.user_id),
+            DiscoverInput(niche=body.niche, mode=body.mode, profile=profile),
         )
 
     @application.get("/discover/{run_id}")
@@ -317,7 +345,7 @@ def create_app(
             "POST",
             f"/ideas/{idea_id}/whatif",
             RunStarted,
-            await run_owner(headers),
+            await limited_owner(headers),
             body,
         )
 
@@ -341,7 +369,7 @@ def create_app(
             "POST",
             f"/ideas/{idea_id}/challenge",
             CompletedChallenge,
-            await run_owner(headers),
+            await limited_owner(headers),
             body,
         )
 
@@ -410,7 +438,7 @@ def create_app(
             "POST",
             f"/runs/{run_id.hex}/replay",
             ReplayResult,
-            await run_owner(headers),
+            await limited_owner(headers),
             upstream=operations(),
         )
 

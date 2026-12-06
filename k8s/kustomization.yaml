@@ -1,0 +1,54 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: idea-validator
+resources:
+  - namespace.yaml
+  - ui.yaml
+  - gateway.yaml
+  - profiles.yaml
+  - orchestrator.yaml
+  - verdict.yaml
+  - critic.yaml
+  - ideation.yaml
+  - agentops.yaml
+  - scouts.yaml
+  - tools.yaml
+  - kb.yaml
+  - kb-db.yaml
+  - kb-cache.yaml
+  - postgres.yaml
+  - redis.yaml
+  - ingress.yaml
+  - gateway-hpa.yaml
+  - network-policies.yaml
+  - scouting-network.yaml
+  - knowledge-network.yaml
+  - ../config
+configMapGenerator:
+  - name: database-client
+    literals:
+      - PGHOST=postgres
+      - PGDATABASE=scd
+      - PGUSER=scd
+patches:
+  - path: runtime-defaults.yaml
+    target:
+      kind: Deployment
+      labelSelector: runtime=api
+  - path: wait-for-postgres.yaml
+    target:
+      kind: Deployment
+      labelSelector: database=postgres
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: kb
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                resources:
+                  requests: {cpu: 100m, memory: 128Mi}
+                  limits: {cpu: "1", memory: 512Mi}

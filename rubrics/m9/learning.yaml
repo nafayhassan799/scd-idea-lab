@@ -1,0 +1,35 @@
+dimension: learning
+version: m9-validation-v1
+direction: higher_is_favorable
+evidence_requirements: "Require a documented practice opportunity and match it with relevant saved interests, skills and goal."
+confidence_policy: "Use 0–1 as evidence strength. Increase confidence for verified relevant support and lower it for weak, sparse or conflicting evidence."
+counterevidence: "Document evidence that the task merely repeats existing skills or cannot produce the stated deliverable."
+structured_example:
+  schema_version: "1"
+  dimension: learning
+  rubric_version: m9-validation-v1
+  model: synthetic-example-only
+  score: null
+  confidence: null
+  reason: "The supplied material lacks admissible evidence for this dimension."
+  evidence_ids: []
+abstention: "Use an explicit abstention when admissible evidence does not support a rating."
+anchors:
+  0:
+    condition: "A verified delivery path offers no useful practice for the student's goal."
+    synthetic_example: "The narrowly scoped task duplicates a student's known stack with no new scope or relevant portfolio outcome."
+  1:
+    condition: "Documented practice offers basic exposure with little alignment."
+    synthetic_example: "An analogue documents one skill but the profile has a different goal and interests."
+  2:
+    condition: "There is a modest fit to one declared interest or a new skill."
+    synthetic_example: "The tool offers one practice target and only one aspect aligns with the profile."
+  3:
+    condition: "The scope develops useful skills that align with the student's goals."
+    synthetic_example: "The student can practice a new database skill and the project aligns with a stated interest."
+  4:
+    condition: "Multiple relevant interests or new skills and a credible output align with the goal."
+    synthetic_example: "The analogue supports database and retry work the student wants to demonstrate."
+  5:
+    condition: "Documented practice strongly aligns with interests, new skills and a deliverable relevant to the goal."
+    synthetic_example: "Two stated interests reinforce new database practice and a hosted portfolio artifact."

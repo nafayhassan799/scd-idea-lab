@@ -1,0 +1,62 @@
+pipeline {
+    agent { label 'idea-lab-evaluation' }
+    options {
+        timestamps()
+        timeout(time: 30, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
+    }
+    triggers { cron('H 2 * * *') }
+    environment {
+        EVALUATION_OUTPUT = "evaluation-results/${BUILD_TAG}"
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh '''
+                    set -eu
+                    mkdir -p "$EVALUATION_OUTPUT"
+                    git rev-parse HEAD > "$EVALUATION_OUTPUT/revision.txt"
+                    git status --porcelain
+                '''
+            }
+        }
+        stage('Environment') {
+            steps {
+                sh '''
+                    set +x
+                    set -eu
+                    python --version
+                    python -m pip check
+                    test -n "${KB_EVAL_DATABASE_URL:-}"
+                    df -h .
+                '''
+            }
+        }
+        stage('Retrieval gate') {
+            steps {
+                sh '''
+                    set -eu
+                    python -m jobs.ingestion.evaluate --gate > "$EVALUATION_OUTPUT/retrieval.json"
+                '''
+            }
+        }
+        stage('Evaluation') {
+            steps {
+                sh '''
+                    set -eu
+                    python -m jobs.evaluation fixture \
+                        --retrieval-report "$EVALUATION_OUTPUT/retrieval.json" \
+                        --output "$EVALUATION_OUTPUT/fixture" \
+                        --run-id "jenkins-${BUILD_NUMBER}"
+                '''
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: "${env.EVALUATION_OUTPUT}/**", allowEmptyArchive: true
+        }
+    }
+}

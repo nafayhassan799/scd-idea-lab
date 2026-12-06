@@ -1,0 +1,13 @@
+{
+  "selected": "v2-75",
+  "artifact": ".idea-lab-data\\m10\\adapter-numeric-v2\\step-75",
+  "gate": {
+    "minimum_observations": true,
+    "numeric_coverage": true,
+    "within_one": true,
+    "contract_validity": true,
+    "correct_abstentions": true,
+    "invalid_citations": true
+  },
+  "passed": true
+}

@@ -3,8 +3,8 @@ from typing import Annotated
 
 from pydantic import Field, model_validator
 
-from contracts.challenge import CheckClaim, ClaimReview
-from contracts.verdict import Contract, Dimension, NonEmpty
+from contracts.challenge import CheckClaim, ClaimReview, LiveClaimReview
+from contracts.verdict import Contract, Dimension, NonEmpty, ScoredDimension
 
 
 class RecordedRule(Contract):
@@ -101,3 +101,28 @@ def review_claim(body: CheckClaim, rules: Rules) -> ClaimReview:
             "supporting_evidence_ids": sorted(set().union(*matches)),
         }
     )
+
+
+def review_live_claim(body: LiveClaimReview) -> ClaimReview:
+    score = body.claim.score
+    checked = sorted(item.evidence_id for item in body.claim.evidence)
+    reproduced = body.reproduced
+    fields = {"dimension": score.dimension, "reviewer_version": "live-rubric-audit@1", "checked_evidence_ids": checked}
+    if reproduced is None or (
+        reproduced.dimension != score.dimension or reproduced.rubric_version != score.rubric_version
+    ) or set(checked) != set(score.evidence_ids):
+        return ClaimReview.model_validate({
+            **fields, "outcome": "unreviewed",
+            "reason": "The original rubric claim could not be checked on the same indexed evidence.",
+        })
+    if isinstance(reproduced, ScoredDimension) and reproduced.score == score.score and (
+        reproduced.reason == score.reason and set(reproduced.evidence_ids) == set(checked)
+    ):
+        return ClaimReview.model_validate({
+            **fields, "outcome": "supported", "supporting_evidence_ids": checked,
+            "reason": "The deterministic rubric reproduced the score and its citations on the original evidence.",
+        })
+    return ClaimReview.model_validate({
+        **fields, "outcome": "unsupported",
+        "reason": "The same deterministic rubric and evidence did not reproduce this score and claim.",
+    })

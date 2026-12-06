@@ -8,6 +8,7 @@ from contracts.validation import RunStarted
 from contracts.verdict import (
     Contract,
     Dimension,
+    DimensionResult,
     EvidenceItem,
     Hours,
     NonEmpty,
@@ -26,6 +27,11 @@ class CheckClaim(Contract):
     evidence: list[EvidenceItem]
     estimated_hours: Hours | None = None
     available_hours: Hours | None = None
+
+
+class LiveClaimReview(Contract):
+    claim: CheckClaim
+    reproduced: DimensionResult | None = None
 
 
 class ClaimReview(Contract):

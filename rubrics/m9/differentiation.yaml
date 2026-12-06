@@ -1,0 +1,35 @@
+dimension: differentiation
+version: m9-validation-v1
+direction: higher_is_favorable
+evidence_requirements: "Use explicit support or limitations of the exact differentiator in comparable products."
+confidence_policy: "Use 0–1 as evidence strength. Increase confidence for verified relevant support and lower it for weak, sparse or conflicting evidence."
+counterevidence: "An explicitly offered feature weakens differentiation. A silent description supplies no proof of absence."
+structured_example:
+  schema_version: "1"
+  dimension: differentiation
+  rubric_version: m9-validation-v1
+  model: synthetic-example-only
+  score: null
+  confidence: null
+  reason: "The supplied material lacks admissible evidence for this dimension."
+  evidence_ids: []
+abstention: "Use an explicit abstention when admissible evidence does not support a rating."
+anchors:
+  0:
+    condition: "Comparable products explicitly provide the proposed distinction."
+    synthetic_example: "A comparable club tool documents both offline mode and the proposed workflow."
+  1:
+    condition: "Availability is documented, with some conflicting limitations."
+    synthetic_example: "One direct product documents offline mode while another documents its absence."
+  2:
+    condition: "An explicit incumbent limitation suggests a tentative difference."
+    synthetic_example: "One same-audience product documents that export is only available online."
+  3:
+    condition: "Independent explicit limitations on distinct alternatives support a concrete feature distinction."
+    synthetic_example: "Two same-audience products explicitly document that they lack offline operation."
+  4:
+    condition: "Independent limits and credible early user evidence support meaningful differentiation."
+    synthetic_example: "Comparator documentation identifies offline limits and users say when offline operation matters."
+  5:
+    condition: "Multiple direct comparisons and user reports support a gap and the proposed solution is demonstrably distinctive."
+    synthetic_example: "Verified product documents and independent pilot reports support an unmet offline workflow."

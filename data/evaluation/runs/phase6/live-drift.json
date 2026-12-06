@@ -1,0 +1,201 @@
+{
+  "version": "1",
+  "policy": "m13-drift-policy-v1",
+  "run_id": "m13-live-current",
+  "timestamp": "2026-12-05T12:14:02.074321Z",
+  "baseline_id": "m13-live-reference",
+  "snapshot_id": "m13-live-current",
+  "index_revision": "d00cc656-0cfd-4c24-86af-362085c4d75d:2",
+  "baseline_index_revision": "d00cc656-0cfd-4c24-86af-362085c4d75d:2",
+  "dataset_version": null,
+  "model_version": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:model_quint8_avx2.onnx:masked-mean-l2-v1",
+  "rubric_version": null,
+  "card_changes": {
+    "new": 0,
+    "removed": 0,
+    "changed": 0
+  },
+  "findings": [
+    {
+      "metric": "ambiguous",
+      "severity": "info",
+      "reference": 64.0,
+      "current": 64.0,
+      "change": 0.0,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "assigned",
+      "severity": "info",
+      "reference": 1639.0,
+      "current": 1639.0,
+      "change": 0.0,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "candidate_gaps",
+      "severity": "info",
+      "reference": 0.0,
+      "current": 0.0,
+      "change": null,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "cards",
+      "severity": "info",
+      "reference": 2180.0,
+      "current": 2180.0,
+      "change": 0.0,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "recurring_pains",
+      "severity": "info",
+      "reference": 0.0,
+      "current": 0.0,
+      "change": null,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "source_records",
+      "severity": "info",
+      "reference": 2491.0,
+      "current": 2491.0,
+      "change": 0.0,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "unassigned",
+      "severity": "info",
+      "reference": 541.0,
+      "current": 541.0,
+      "change": 0.0,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Relative count change where a nonzero reference exists.",
+      "follow_up": "Check ingestion, source representation and classification before interpreting."
+    },
+    {
+      "metric": "freshness.github",
+      "severity": "info",
+      "reference": "fresh",
+      "current": "fresh",
+      "change": null,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Collection status and last successful retrieval at snapshot time.",
+      "follow_up": "Inspect the source connector, allowance and recent successful collection."
+    },
+    {
+      "metric": "freshness.hackernews",
+      "severity": "info",
+      "reference": "fresh",
+      "current": "fresh",
+      "change": null,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Collection status and last successful retrieval at snapshot time.",
+      "follow_up": "Inspect the source connector, allowance and recent successful collection."
+    },
+    {
+      "metric": "freshness.npm",
+      "severity": "info",
+      "reference": "fresh",
+      "current": "fresh",
+      "change": null,
+      "reference_samples": null,
+      "current_samples": null,
+      "explanation": "Collection status and last successful retrieval at snapshot time.",
+      "follow_up": "Inspect the source connector, allowance and recent successful collection."
+    },
+    {
+      "metric": "niche_memberships",
+      "severity": "info",
+      "reference": null,
+      "current": null,
+      "change": 0.0,
+      "reference_samples": 1639,
+      "current_samples": 1639,
+      "explanation": "Total variation distance over observed categories.",
+      "follow_up": "Inspect changes in collection, taxonomy, date windows or evaluated cohort."
+    },
+    {
+      "metric": "source_coverage",
+      "severity": "info",
+      "reference": null,
+      "current": null,
+      "change": 0.0,
+      "reference_samples": 2491,
+      "current_samples": 2491,
+      "explanation": "Total variation distance over observed categories.",
+      "follow_up": "Inspect changes in collection, taxonomy, date windows or evaluated cohort."
+    },
+    {
+      "metric": "trend_classifications",
+      "severity": "info",
+      "reference": null,
+      "current": null,
+      "change": 0.0,
+      "reference_samples": 14,
+      "current_samples": 14,
+      "explanation": "Total variation distance over observed categories.",
+      "follow_up": "Inspect changes in collection, taxonomy, date windows or evaluated cohort."
+    },
+    {
+      "metric": "duplicate_rate",
+      "severity": "info",
+      "reference": 0.12484945804897632,
+      "current": 0.12484945804897632,
+      "change": 0.0,
+      "reference_samples": 2491,
+      "current_samples": 2491,
+      "explanation": "Comparable observed samples. Relative change for latency and cost; absolute otherwise.",
+      "follow_up": "Replay the pinned evaluation cohort and inspect trace evidence before taking action."
+    },
+    {
+      "metric": "publication_date_completeness",
+      "severity": "info",
+      "reference": 0.25090325170614214,
+      "current": 0.25090325170614214,
+      "change": 0.0,
+      "reference_samples": 2491,
+      "current_samples": 2491,
+      "explanation": "Comparable observed samples. Relative change for latency and cost; absolute otherwise.",
+      "follow_up": "Replay the pinned evaluation cohort and inspect trace evidence before taking action."
+    },
+    {
+      "metric": "update_date_completeness",
+      "severity": "info",
+      "reference": 0.9542352468887997,
+      "current": 0.9542352468887997,
+      "change": 0.0,
+      "reference_samples": 2491,
+      "current_samples": 2491,
+      "explanation": "Comparable observed samples. Relative change for latency and cost; absolute otherwise.",
+      "follow_up": "Replay the pinned evaluation cohort and inspect trace evidence before taking action."
+    }
+  ],
+  "limitations": [
+    "Observed shifts may come from collection, outages, deduplication or configuration.",
+    "Incomplete trend windows and unknown observations are not treated as evidence of market change.",
+    "Card fingerprints cover the exported projection and evidence, excluding collection timestamps."
+  ]
+}

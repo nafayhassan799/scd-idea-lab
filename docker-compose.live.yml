@@ -1,0 +1,13 @@
+services:
+  orchestrator:
+    environment:
+      VALIDATION_SCORER_URL: http://validation:8000
+      VALIDATION_API_TOKEN: ${VALIDATION_API_TOKEN:?Set VALIDATION_API_TOKEN}
+      TOOLS_BUDGET_TOKEN: ${TOOLS_BUDGET_TOKEN:?Set TOOLS_BUDGET_TOKEN}
+      TOOLS_FETCH_TOKEN: ${TOOLS_FETCH_TOKEN:?Set TOOLS_FETCH_TOKEN}
+      TRENDS_API_TOKEN: ${TRENDS_API_TOKEN:?Set TRENDS_API_TOKEN}
+    networks:
+      - default
+      - scout-internal
+      - trends-internal
+      - validation-internal

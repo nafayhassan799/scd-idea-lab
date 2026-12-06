@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: orchestrator
+spec:
+  selector:
+    app: orchestrator
+  ports:
+    - port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orchestrator
+  labels:
+    runtime: api
+    database: postgres
+spec:
+  selector:
+    matchLabels:
+      app: orchestrator
+  template:
+    metadata:
+      labels:
+        app: orchestrator
+    spec:
+      containers:
+        - name: app
+          image: idea-lab/orchestrator:local
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: VERDICT_API_URL
+              value: http://verdict:8000
+            - name: CRITIC_API_URL
+              value: http://critic:8000
+            - name: IDEATION_API_URL
+              value: http://ideation:8000
+            - name: VALIDATION_FIXTURE_MODE
+              value: "1"
+            - name: VALIDATION_SCORER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: live-validation
+                  key: scorer-url
+                  optional: true
+            - name: VALIDATION_MODEL_WORKER_SECONDS
+              valueFrom:
+                configMapKeyRef:
+                  name: live-validation
+                  key: model-worker-seconds
+                  optional: true
+            - name: VALIDATION_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: validation-api-credentials
+                  key: token
+                  optional: true
+            - name: TRENDS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: trends-api-credentials
+                  key: token
+                  optional: true
+            - name: TOOLS_BUDGET_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-budget-credentials
+                  key: token
+                  optional: true
+            - name: TOOLS_FETCH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tools-fetch-credentials
+                  key: token
+                  optional: true
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: database-credentials
+                  key: password
+          envFrom:
+            - configMapRef:
+                name: database-client

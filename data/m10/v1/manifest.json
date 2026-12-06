@@ -1,0 +1,28 @@
+{
+  "dataset_version": "m10-candidates-v1",
+  "rubric_version": "m9-validation-v1",
+  "seed": 20261205,
+  "splits": {
+    "train.jsonl": {
+      "families": 50,
+      "examples": 300,
+      "sha256": "a7e91f6bea677ae4bf5792cb87cf8f31b393d093e9f0f9a8a0577a3f0ca74092"
+    },
+    "validation.jsonl": {
+      "families": 10,
+      "examples": 60,
+      "sha256": "acca1d466e5413c202e73edd2930825f7d25285efd4fdf287de393ec3a7edbfc"
+    },
+    "test.jsonl": {
+      "families": 10,
+      "examples": 60,
+      "sha256": "34c0eed236d8973835b5db2773d44f67fee6ee64cff59d669bbc6caae3bd59b5"
+    }
+  },
+  "scenario_sha256": "1cf2921dd72633976c31825da5a430d2333a5316cac72df319ddd68aaea0ab73",
+  "verdict_set_sha256": "79ea9ffea13b438e2f376d44d9450ddc1e087e17857f6fd7b2c33222d458d265",
+  "worksheet_sha256": "0205a540ba48e0ce04e1f6bcf66f327c21c53a8d8a2ca29adb8184ef7542c4e8",
+  "evidence_provenance": "synthetic",
+  "label_provenance": "Codex-assisted candidate",
+  "human_checked": 0
+}

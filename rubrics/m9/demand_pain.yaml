@@ -1,0 +1,35 @@
+dimension: demand_pain
+version: m9-validation-v1
+direction: higher_is_favorable
+evidence_requirements: "Direct audience-specific need or counter-reports. Separate independent origins and report dates."
+confidence_policy: "Use 0–1 as evidence strength. Increase confidence for verified relevant support and lower it for weak, sparse or conflicting evidence."
+counterevidence: "Weigh direct counter-reports. A dated listing or package update is not demand."
+structured_example:
+  schema_version: "1"
+  dimension: demand_pain
+  rubric_version: m9-validation-v1
+  model: synthetic-example-only
+  score: null
+  confidence: null
+  reason: "The supplied material lacks admissible evidence for this dimension."
+  evidence_ids: []
+abstention: "Use an explicit abstention when admissible evidence does not support a rating."
+anchors:
+  0:
+    condition: "Direct reports contradict the proposed demand."
+    synthetic_example: "Independent clubs say the established import already meets their needs."
+  1:
+    condition: "One weak or dated direct report, or conflicting evidence."
+    synthetic_example: "One club described a manual export last term and another disputed its burden."
+  2:
+    condition: "Several weak observations, or one specific recent report."
+    synthetic_example: "A treasurer describes a weekly export with no independent recurrence yet."
+  3:
+    condition: "Repeated independent reports address the same audience and task."
+    synthetic_example: "Two clubs report repeated manual exports this term."
+  4:
+    condition: "Many independent recent reports establish recurring pain."
+    synthetic_example: "Four clubs describe the same repeated export friction after accounting for reposts."
+  5:
+    condition: "Strong recurring pain with independent recent observations across platforms."
+    synthetic_example: "Independent interviews and public user reports describe repeated export delays in the same audience."

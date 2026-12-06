@@ -1,0 +1,477 @@
+# Idea Lab implementation handoff
+
+Read this first at the start of each phase. The current update is under [Phase 5 handoff](#phase-5-handoff). Sections A–K and the earlier phase handoffs preserve the previous work.
+
+## A. Project overview
+
+FAST NUCES CS4032 Software Construction and Development. Idea Lab proposes student-profile-specific ideas in Discover and evaluates submitted ideas in Validate. Evidence-backed model scores feed the deterministic GO, PIVOT, NO-GO or INSUFFICIENT EVIDENCE decision.
+
+Authoritative local specifications are [Project.pdf](../Project.pdf) and [Project_Guide.pdf](../Project_Guide.pdf). The controlling local responsibility documents are [Irtaza's original plan](../Irtaza_Abid_24i-3085.md) and [Nafay's original plan](../Nafay_Hassan_24i-3095.md). Keep all four in the enclosing Project directory. The repository already has committed planning copies for [Irtaza](Irtaza_Abid_24i-3085.md) and [Nafay](Nafay_Hassan_24i-3095.md). The local originals and committed copies have different file hashes. The PDFs remain local.
+
+- Irtaza Abid (24i-3085) owns M4, M5, M6, M6i, M7, M9, M10, M10t, M13 evaluation and drift and data/model producer traces, and M14 Jenkins and data/model workload delivery.
+- Nafay Hassan (24i-3095) owns M1, M2, M3, M8, M11, M12, M13 runtime telemetry, replay and dashboard, and M14 GitHub Actions, repository governance and shared Kubernetes.
+
+Keep the recorded application runnable while replacing data and model fixtures in staged feature branches. Academic completion requires Kubernetes for all runtime modules, a 1,500+ card deduplicated corpus from three or more permitted sources, 20+ retrieval queries, source independence across platforms, a 1B–3B LoRA or QLoRA scoring model, 300+ scoring examples with 60+ hand-checked, evaluation and drift, GitHub Actions and Jenkins, cross-reviewed PRs, and submitted report and evidence. The verdict gate requires three independent sources across at least two platforms.
+
+## B. GitHub and version control
+
+- [Repository](https://github.com/nafayhassan799/scd-idea-lab), base `origin/main` at `4578eed717b2f9a5f0a69cd35702aed9996fea1d`.
+- Branch `feat/irtaza-scouts-tool-layer`, [issue #3](https://github.com/nafayhassan799/scd-idea-lab/issues/3). The authenticated account is `izumi622` with `WRITE` permission. The repository-local author uses Irtaza's supplied name and the GitHub-associated noreply address for the verified account. The earlier global identity was a generic bot.
+- Implementation commits `3dad51007a6366b81ba37bc4d364591f723480b4` (M5), `504b3c9de684ab4b69a6c907a2899739352d56b9` (M4 and Compose), `cbe878df689fb624b5c38cefc1529376baf6e9bc` (tests and smoke), and `1a44b2639ebc727882a3ad77ec1f2cf1e51c88e0` (outage, link and cache handling refinement).
+- The initial checkout confirmed open PRs [#1](https://github.com/nafayhassan799/scd-idea-lab/pull/1) for gateway rate limits and [#2](https://github.com/nafayhassan799/scd-idea-lab/pull/2) for verdict cache. Both are Nafay's branches. Main reported `protected: false` and the rule list was empty when checked on 2026-12-05. Main received no Phase 1 changes. Repository governance remains with Nafay.
+- [PR #5](https://github.com/nafayhassan799/scd-idea-lab/pull/5) opened from the feature branch to `main`, linked to issue #3 and requested review from `nafayhassan799`. The feature branch tracks `origin/feat/irtaza-scouts-tool-layer`. The initial PR revision `3df0669e44f6d521f2b696e764cd0b9fbef4c06e` was verified with `git ls-remote`. Run `git status --short --branch`, `git rev-parse HEAD` and `git ls-remote --heads origin main feat/irtaza-scouts-tool-layer` for the current sync state. There were no pre-existing uncommitted changes. See the PR's Checks tab for its latest remote verification.
+
+## C. Implementation status
+
+| Module | Observed status and verification map |
+| --- | --- |
+| M1 | Gateway and React UI work against accounts and recorded workflows, with auth, request validation and UI states. Shared Redis rate limiting is in PR #1. See `services/gateway`, `services/ui`, `tests/test_accounts_integration.py`, and UI tests. |
+| M2 | Postgres registration, sessions, profiles, runs, history and versions implemented. Verdict cache is in PR #2. Retrieval cache pending. See profiles and orchestrator repositories, their migrations and accounts/workflow tests. |
+| M3 | Recorded Discover and Validate, durable clarification and approval checkpoints, leasing, comparison and reruns. Live evidence and scoring coordination pending. See `services/orchestrator` and the accounts/workflow tests. |
+| M4 | Three live provider collectors behind M5, `POST /scout`, job CLI, normalized records and source status. Kubernetes CronJob and application integration pending. See `services/scouts` and `tests/test_source_services.py`. |
+| M5 | Versioned named fetches, DNS-pinned HTTPS, robots checks, durable budget and source policies, cache, sanitization and traces. Kubernetes NetworkPolicy, live M3 approvals and hosted inference pending. See `services/tools`, `contracts/scouting.py`, and `tests/test_source_services.py`. |
+| M6 | Hybrid KB, vector storage, reranking, typed evidence retrieval and retrieval baseline pending. |
+| M6i | Ingestion, deduplication, snapshot, embedding and indexing pending. |
+| M7 | Niche clustering, trends, gaps and monthly statistics pending. |
+| M8 | Recorded catalog and limited debate behaviors exist. Live gap citations and full debate pending. See `services/ideation`, orchestrator discovery and `tests/test_ideation.py`. |
+| M9 | Fixtures cover six scoring slots. Four live scorers and real evidence-backed gate facts pending. See `contracts/verdict.py` and `contracts/fixtures`. |
+| M10 | Tuned scorer service, hosted fallback and inference evaluation pending. |
+| M10t | Rubrics, labelled data, split, training and artifacts pending. |
+| M11 | Deterministic verdict and what-if endpoints, versioned rules and sensitivity tests implemented. Labelled tuning and cluster configuration pending. See `services/verdict`, `config/verdict-rules.json`, and `tests/test_verdict.py`. |
+| M12 | Recorded claim and objection checks implemented. General evidence entailment and full prompt/tool guardrails pending. See `services/critic` and `tests/test_critic.py`. |
+| M13 | Owner-scoped recorded run traces, measured verdict latency, saved-input replay and dashboard present. New producer logs are independent of dashboard storage. Trace ingestion, registry integration, retrieval evaluation, verdict harness and drift pending. |
+| M14 | Existing GitHub Actions backend, UI, integration and eight service image builds. Two separately built Phase 1 images and local Compose added. Protected checks, image scans, Jenkins and Kubernetes release work pending. |
+
+| Requirement | Status | Existing code and test evidence |
+| --- | --- | --- |
+| U1 Account and profile | Implemented against Postgres | Profiles, gateway and profile screens. Accounts test exercises saved-profile effect on later verdicts. |
+| U2 Discover ranked ideas | Recorded | Ideation and orchestrator discovery, Discover screen, ideation and accounts tests. Live niche and scoring pending. |
+| U3 Live activity and spend | Recorded workflow activity and live latency | Validation events, AgenticOps and dashboard. Accounts and browser scenarios. Phase 1 source logs have no dashboard ingestion. |
+| U4 Deep-search approval | Recorded UI flow and separately implemented M5 enforcement | Orchestrator guidance, accounts/browser approval scenarios, M5 approval and race tests. M3-to-M5 approval bridge pending. |
+| U5 Submit and clarify | Recorded scoring | Gateway, orchestrator and guided clarification tests. Live retrieval/scoring pending. |
+| U6 Verdict card | Deterministic engine with fixture score inputs | Verdict engine and UI display tests. Live citations and model scores pending. |
+| U7 Apply a what-if | Recorded rerun | Orchestrator revisions, M11 and accounts/browser history/version tests. Live selective scoring pending. |
+| U8 Challenge | Recorded claim checks | Critic, orchestrator challenges, critic and accounts/browser tests. General verification pending. |
+| U9 History and comparison | Implemented against Postgres | Gateway, orchestrator and six-dimension UI, with accounts and browser coverage. |
+| U10 Insufficient evidence | Deterministic abstention with recorded evidence | Thin fixture, verdict tests, guided decline path and browser tests. Live thin retrieval and abstention pending. |
+
+## D. Architecture
+
+Browser → M1 gateway → M2/M3/M13. M3 consumes recorded M8 proposals and M9 score-shaped fixtures, queries M12 for recorded claim/objection checks, and sends the versioned profile, six score slots, evidence references and gate facts to M11. Postgres stores user and run state. Existing tooling and routes are described in [README](README.md) and the shared scoring shape is in [the verdict contract](docs/verdict-contract.md).
+
+Phase 1 is a separate internal path: issuer → M5 budget enrollment, caller → M4 `/scout` → M5 `/fetch` → HTTPS official APIs. Both expose health and readiness. M4 CLI reaches M5 for pre-enrolled jobs. `contracts/scouting.py` defines all messages and stable raw record provenance. The [scouting API document](docs/scouting-contract.md) provides request examples, response fields, errors, trace structure, source limits and the M3/M13 integration checklist.
+
+- A M5 scope is one `{"kind":"run","id":"run-90"}` or job identity. The dedicated budget credential can enroll budgets or apply one expansion with an approval ID. Caller-provided limits have no effect on fetches. M5 counts steps and upstream attempts including retries and robots checks. All current provider calls are free.
+- M4 can only dial the internal `tools:8000` service or its loopback local counterpart. M5 uses fixed origins and HTTPS paths, validates every DNS result, pins the numeric peer while verifying the TLS hostname, bounds body size and time, and suppresses redirects. Fetched text is untrusted. The sanitizer drops recognized model-directed instructions. Keep tools, instructions and evidence distinct in M12.
+- The raw record ID, canonical source URL, related links, normalized text, timestamp and hash support future card/chunk identity. M6i must establish cross-source deduplication before M6 sets `independent_source_id`. No authoritative independence or card ID is assigned by M4.
+
+## E. Technology and environment
+
+- Development host Windows, PowerShell, Git 2.53.0.windows.2, GitHub CLI, Python 3.13.9 in the host development venv, Node 24.14.0 and npm 11.9.0. The repo expects Python 3.12 and Node 24.15+ on the Node 24 line. Docker application Python is 3.12.10 for M4 and M5; GitHub Actions uses 3.12. npm emitted an engine warning for the local Node version.
+- Phase 1 pins FastAPI 0.165.0, Pydantic 2.14.4, Uvicorn 0.55.0 and their runtime dependencies via `services/verdict/requirements.txt`. M4 additionally pins httpx2/httpcore2 2.17.0 and truststore 0.10.5. Development uses Ruff 0.17.6 and mypy 2.4.1. The UI lockfile pins React 19.3.1, Vite 8.4.1, Vitest 5.1.2 and Playwright 1.65.2.
+- `TOOLS_FETCH_TOKEN`, `TOOLS_BUDGET_TOKEN` and `SCOUTS_API_TOKEN` are distinct 32+ character credentials with empty examples. `TOOLS_GITHUB_TOKEN` is optional for public search. `TOOLS_STATE_DB` defaults to `.scd-tools/state.sqlite3` on the host. `SCOUTS_TOOLS_URL` defaults to `http://127.0.0.1:8008` locally and `http://tools:8000` in Compose. `SCD_SCOUT_IMAGE_TAG` defaults to `local`; use a code SHA for verification builds. Other environment settings are unchanged in [.env.example](.env.example).
+- M5 SQLite initializes WAL-mode tables for budgets, source reservations, rate-limit embargo, bounded result cache and checked robots policies. It uses write transactions for concurrent budget and rate reservations. Run one M5 instance with a persistent local volume. Independent replicas require a shared ledger. Existing Postgres migrations under profiles and orchestrator own application data and are unaffected.
+
+## F. Docker
+
+Compose v2.38.2-desktop.1 and Docker Desktop engine 28.3.2. The Phase 1 Compose file is `docker-compose.scouting.yml`. Both builds use root context `.`, `python:3.12.10-slim`, two stages, UID 10001 and readiness-based health checks. Live liveness and readiness endpoints are available on port 8000 inside each container.
+
+| Compose service | Host port | Container DNS and port | Network and persistence |
+| --- | --- | --- | --- |
+| tools | 127.0.0.1:8008 | tools:8000 | scout-internal and scout-egress, tools-state at /var/lib/scd-tools |
+| scouts | Internal Compose service | scouts:8000 | scout-internal marked internal, stateless |
+
+The original Compose project contains ui, gateway, postgres, profiles, orchestrator, verdict, critic, ideation and agentops on the default project network. UI binds host 8004 to 8080 and gateway binds host 8002 to 8000. Standard backend services use internal port 8000 and Postgres uses 5432 with `profiles-data`. The regression override maps Postgres to a random loopback port. Redis and vector storage remain outside base Compose.
+
+Build and start with `docker compose -p scd-phase1-scout -f docker-compose.scouting.yml up --build --wait --wait-timeout 60` after setting the three local service credentials and `SCD_SCOUT_IMAGE_TAG`. `docker compose ... config --quiet` validated the Compose file. Docker Desktop did not publish a loopback port for a service attached only to the internal network, so the final configuration leaves M4 internal and uses `docker exec` for the host-driven smoke.
+
+| Final local build | Verified image ID |
+| --- | --- |
+| `scd-tools:1a44b26` | `sha256:79f28ef15090b0d06dba1eacdd1e6b1b1d169749d4d83e4ee119bb8f5f0c43db` |
+| `scd-scouts:1a44b26` | `sha256:77e161de968b54c1c8840425a66382b89bebe104d891c035fc82972568cbe849` |
+
+The base image resolved to `sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db`. Both final local images were inspected as UID 10001. Registry publication and image scanning are pending.
+
+## G. Kubernetes
+
+No Phase 1 Kubernetes resources applied. The host has kubectl and an existing context `rahbar-a3`; no workload changes were made there. Coordinate a dedicated namespace and NetworkPolicy-enforcing cluster with Nafay. The guide uses `idea-validator`. Cluster probe, resource sizing, storage/Secrets, CronJob admission, egress, rollout and rollback evidence are pending M14.
+
+## H. Jenkins and CI/CD
+
+No Jenkins setup or runs. Existing `.github/workflows/pr-checks.yml` covers backend lint/types/tests, the browser/gateway/Postgres job, UI component and build checks, and the original image matrix. Default backend test discovery includes the new source tests. The existing image matrix is Nafay's. Coordinate inclusion of the additional images, scans, retrieval and manifest gates and actual GitHub required checks. Jenkins delivery, nightly evaluation and credential IDs will be documented after setup.
+
+## I. Data and AI
+
+The allowed sources and operational limits are recorded in [the source policy](docs/scouting-contract.md). Hacker News Show HN provides launch records, GitHub provides public repository descriptions, and npm provides public package descriptions. Phase 1 retains public metadata and source pointers, with exact-content hash and crosslinks for future deduplication. This is bounded live collection, separate from synthetic tests and the earlier recorded verdict fixtures.
+
+No ingested or deduplicated idea cards, vector store, embeddings, reranking, labelled queries, rubric training data or model artifacts exist from this phase. Public source smoke counts are recorded below. Review source licensing for corpus redistribution and model training before publishing exported or trained assets.
+
+## J. Testing and verification
+
+Executed repository verification in the development environment:
+
+```powershell
+& .venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+& .venv/Scripts/python.exe -m ruff check .
+& .venv/Scripts/python.exe -m mypy contracts services
+& .venv/Scripts/python.exe -m pip check
+& .venv/Scripts/python.exe -m unittest discover -s tests -p test_source_services.py -v
+& .venv/Scripts/python.exe -m unittest discover -s tests -v
+docker compose -p scd-phase1-pg -f docker-compose.yml -f tests/compose.postgres.yml up -d --wait --wait-timeout 45 postgres
+docker compose -p scd-phase1-pg -f docker-compose.yml -f tests/compose.postgres.yml port postgres 5432
+docker compose -p scd-phase1-scout -f docker-compose.scouting.yml config --quiet
+docker compose -p scd-phase1-scout -f docker-compose.scouting.yml up --build --wait --wait-timeout 60
+& .venv/Scripts/python.exe -m tests.smoke_scouting --scouts-container scd-phase1-scout-scouts-1
+docker compose -p scd-phase1-scout -f docker-compose.scouting.yml exec -T scouts python -m services.scouts.cli --job-id <admitted-job-id> --limit 2 --query 'task scheduling'
+docker stats --no-stream scd-phase1-scout-tools-1 scd-phase1-scout-scouts-1
+```
+
+- Ruff passed, mypy checked 47 source files and pip found no broken requirements. The focused suite passed all 20 tests on the host and in the Python 3.12 image using `docker run --rm --network none --mount "type=bind,source=$PWD,target=/app,readonly" scd-scouts:1a44b26 python -m unittest discover -s tests -p test_source_services.py -v`. Those tests use synthetic responses.
+- Initial full Python suite before the final outage regression ran 53 tests, passing 40 and skipping 13 with no Postgres or gateway test URL. The complete host run later passed all 54 with no skips against disposable Docker Postgres. It used the regression override for a random Postgres loopback port, the documented host API entry points with ports 8100–8107, and test variables `SCD_TEST_DATABASE_URL` and `SCD_TEST_GATEWAY_URL`. The local gateway at port 8102 served the original recorded workflows.
+- In `services/ui`, `npm.cmd ci`, `npm.cmd test` (2 tests), and `npm.cmd run build` passed. npm warned that jsdom and w3c-xmlserializer require a newer patch on Node 24. Playwright `node node_modules/@playwright/test/cli.js test` passed all seven scenarios on installed Chrome 158 against the Vite server at port 8104. The configuration used `SCD_UI_URL` and `SCD_BROWSER_EXECUTABLE`.
+- On 2026-12-05 at 13:09 PKT, the Docker smoke returned HTTP 200 from both health and readiness endpoints and collected two real records each from Hacker News, GitHub and npm, with no source errors. M5 logged six upstream attempts, including the HN robots check, across five fetch steps. Scope `smoke-8f7380c3bc074e6c94415c88e995f158`. Examples were HN `50771191` and `50762625`, GitHub `28782747` and `54828252`, npm `@types/wicg-task-scheduling` and `@math.gl/tasks`. Phase 2 corpus count remains zero.
+- After rebuilding code SHA `1a44b26` and recreating both containers, `python -m tests.smoke_scouting --scouts-container scd-phase1-scout-scouts-1 --query 'workflow scheduling'` also passed at 13:13 PKT. It produced two records per source, using persistent cache for HN and live requests for GitHub and npm. Five fetch steps, two upstream attempts, and no source errors. Scope `smoke-7ee3804573084218988e09b751244a39`.
+- The separately enrolled CLI job returned the same six records, with five traced M5 cache hits and zero upstream attempts. Direct M4 connection to the GitHub API failed DNS. A connection to the numeric address resolved inside M5 failed from M4 with `[Errno 101] Network is unreachable`. This verifies local Compose isolation only.
+- In that bounded run M5 fetch traces ranged from 743 to 1708 ms on upstream work and 6 to 68 ms on cache hits. An idle `docker stats --no-stream` sample showed M5 using 42.21 MiB and M4 45.19 MiB. These are smoke measurements, with no load test or Kubernetes sizing performed.
+- The duplicate full original stack build started with `docker compose -p scd-phase1-regression -f docker-compose.yml -f tests/compose.postgres.yml up --build --wait --wait-timeout 90`. It was stopped during dependency download after the host-run stack passed the Python and browser regressions against Docker Postgres. The isolated local Postgres and Phase 1 services were stopped afterwards. Their test volumes and images were retained.
+
+## K. Handoff
+
+Implemented separate M4 and M5 services, versioned contracts and auth, SQLite-backed budgets, controlled source HTTP, adapters, partial outage handling, traces, CLI, Docker and deterministic tests. Updated README and [AI-usage log](docs/ai-usage.md). The [decision record](docs/decisions/0002-controlled-source-operations.md) awaits student review.
+
+The change set covers `contracts/scouting.py`, `services/source_api.py`, `services/tools/{Dockerfile,requirements.txt,fetcher.py,main.py,sources.py,state.py,transport.py}`, `services/scouts/{Dockerfile,requirements.txt,cli.py,client.py,collect.py,main.py}`, `tests/{test_source_services.py,smoke_scouting.py}`, `docker-compose.scouting.yml`, `requirements-dev.txt`, `.dockerignore`, `.env.example`, `.gitignore`, `README.md`, `docs/{ai-usage.md,scouting-contract.md,decisions/0002-controlled-source-operations.md}`, and this handoff.
+
+Phase 2, only after instruction: agree on stable card, chunk and independence IDs with Nafay, add idempotent ingestion and reproducible source snapshots, choose an embedding and vector-store approach, and expose a minimal searchable live slice using these records. Then scale to 1,500+ deduplicated cards across three sources, measure the 20-query retrieval baseline and coordinate the quality gate and M3/M13 integration. Keep the original workflow fixtures for reproducible regressions.
+
+## Phase 2 handoff
+
+Phase 2 implements M6i ingestion and M6 search. [PR #7](https://github.com/nafayhassan799/scd-idea-lab/pull/7) closes [issue #6](https://github.com/nafayhassan799/scd-idea-lab/issues/6) when merged. [PR #5](https://github.com/nafayhassan799/scd-idea-lab/pull/5) was open at `1c9cc1f6f99c38a02044c1a6b82a150e03386328` when Phase 2 opened. The feature branch `feat/irtaza-ingestion-rag` tracks its origin branch, and PR #7 targets `feat/irtaza-scouts-tool-layer`. When Phase 1 lands in main, update the stack as needed and retarget PR #7 to main. Preserve Phase 1's review history and Nafay's `codex/kubernetes-baseline`. The [PR checks](https://github.com/nafayhassan799/scd-idea-lab/pull/7/checks) show the current verification status.
+
+- Source and collection commit `6850020d48df3c079455d6db920994ccce3c053a`. Data runtime commit `dee5eab722aa772194a7a3cca8098ad9069af1d9`. Use `git status --short --branch` and `git rev-parse HEAD` for the current branch state.
+- M4/M5 add optional bounded `hn_offset` and `github_page`, plus the existing npm offset. M5 requires an admitted approval outside the first page, preserves its request safety and durable budget controls, and applies the preset provider pacing. M6i's operator command admits fixed scopes. Its job sends only M4 source requests. M6i then replays the local snapshot into isolated PostgreSQL/pgvector using atomic transactions.
+- M6 exposes authenticated search, evidence, card and coverage routes with separate keyword/vector retrieval, RRF and deterministic reranking. The nested evidence record is directly compatible with M11. Its Redis cache uses a revision, model, algorithm and normalized request key. Real searches and collection are available in the isolated Phase 2 Compose project. The user-facing Discover/Validate workflows remain recorded.
+- The live snapshot received 5,160 records across 82 approved scopes. The first ingest produced **2,180 deduplicated cards, 2,491 accepted source records, and 2,537 indexed chunks with embeddings**. GitHub contributed 511 records on 510 cards, HN 114 on 113, and npm 1,866 on 1,571. Per-source counts count shared cards once per source. Replay preserved all counts and the index revision. See [dataset and evaluation](docs/knowledge-dataset.md) for rejected counts, snapshot hash and test metrics.
+- The local snapshot is `.idea-lab-data/p2-corpus-v1.jsonl`. Retain the snapshot and dedicated `scd-phase2_kb-postgres` volume for subsequent phases. Snapshot text, downloaded weights and credentials are excluded from Git and Docker build context. The ignored local credentials are in `.scd-tools/phase2.env`. The ingestion mount exposes only `.idea-lab-data`.
+- Data dependencies are PostgreSQL 17 with pgvector 0.8.2, Redis 7.4.7 Alpine, quantized `all-MiniLM-L6-v2` at `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`, ONNX Runtime 1.23.2, NumPy 2.4.4, and tokenizers 0.22.2. Linux Python images use 3.12.10 and run as UID 10001. The model downloads by revision and passes artifact verification during preparation. M6 and M6i use only the baked offline model at runtime.
+- The Compose topology has the existing `scout-internal` network and a separate internal `kb-data` network for private Postgres and Redis. Only M5 joins `scout-egress`. `kb:8000`, `kb-db:5432` and `kb-cache:6379` are internal. Isolated Postgres owns the `knowledge` schema and its vectors. M6i receives a bind-mounted snapshot directory and no budget issuer credential.
+- Nafay's baseline defines the restricted `idea-validator` namespace, default-deny ingress and egress, explicit DNS egress, and app-label policies. Phase 2 uses an additive Compose file. Future Kubernetes manifests need coordinated service labels, a pgvector workload, a source job, and deny-by-default rules. The Compose egress probe failed from M6 as expected. This is local Compose evidence. Kubernetes deployment, policy enforcement for the new workloads, and image scanning remain pending.
+
+### Phase 2 verification and evaluation
+
+```powershell
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml')
+& .venv/Scripts/python.exe -m jobs.ingestion.collect admit --batch p2-corpus-v1
+docker compose @scdCompose --profile jobs build kb ingestion
+docker compose @scdCompose run --rm --no-deps ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+Get-Content tests/smoke_knowledge.py -Raw | docker compose @scdCompose exec -T kb python -
+& .venv/Scripts/python.exe -m ruff check .
+& .venv/Scripts/python.exe -m mypy contracts services jobs
+& .venv/Scripts/python.exe -m pip check
+& .venv/Scripts/python.exe -m unittest discover -s tests -v
+```
+
+Initial collection ran the same `jobs.ingestion.collect collect --batch p2-corpus-v1` command in the scout image joined exclusively to `scd-phase2_scout-internal` with the local snapshot mounted. Its 82 scopes issued 383 upstream attempts and 382 fetch steps. First ingestion run `7f0c24a75b2140609418f9fd7e07aca8` took 79.8 seconds. Replay `287410d716bd4f9892905872a2d86857` took 2.2 seconds with zero additions at revision `d00cc656-0cfd-4c24-86af-362085c4d75d:1`.
+
+The live search smoke resolved each of five evidence IDs to the same quote and public URL. One sample measured 71 ms uncached and 18 ms cached. A local Docker sample showed M6 at 100.2 MiB, Postgres at 77.69 MiB and Redis at 4.5 MiB. A direct connection from M6 to GitHub's API address resolved by M5 failed with `Network is unreachable`. The model used CPU inference. ONNX Runtime emitted a GPU-discovery warning on this host.
+
+Ruff, mypy on 61 Python sources, and pip consistency checks passed. The 10 knowledge tests passed in the model-enabled Python 3.12 image against separate `kb_test` and Redis. These tests cover identity, aliases, repeatability, failed embedding rollback, source outages, all three retrieval modes, citation integrity, filters, cache TTL and invalidation. The fixture evaluator uses a distinct `kb_eval` database. The preliminary 20-query fixture is synthetic and AI-labelled. It measured nDCG@5 of 0.898635 keyword, 0.993696 vector and 0.964580 hybrid. See [the comparison](docs/knowledge-dataset.md). The fixture gate is separate from the academic human-reviewed evaluation.
+
+Host test discovery found 65 tests, with 47 passing and 18 integration tests skipped with no service configuration. The 10-test isolated knowledge run included its five otherwise skipped integration tests. The original app's Postgres/browser check and the new isolated knowledge job also run on PRs. The versioned gate passed locally after the final ranking comparison. A SQL audit compared all 2,537 stored quotes to their source articles and found zero unmatched quotes.
+
+| Verified local SHA-tagged image | Image ID |
+| --- | --- |
+| `scd-tools:dee5eab` | `sha256:b24c4f876728947a95f81842ff493af041f8d28214ef18a0c7ddfad69d942574` |
+| `scd-scouts:dee5eab` | `sha256:e7ece39e48fc4f7a4a4dfc461b50f5a06ced664838f98fca6bf656846e4e8932` |
+| `scd-kb:dee5eab` | `sha256:662b4ec74292774868709b7abdaf9d8dfd191a8bb36d56def8bc648fc18cb5ce` |
+| `scd-ingestion:dee5eab` | `sha256:d6f724620378d03e5e1182ae967da3cbcec7e8223873f050bc1332bcd12c898c` |
+| `scd-ingestion:0edd9f0` | `sha256:514ca5c34dfadcda3852d74f62581ac87eef129fded05b5231fbb873f59ffc2c` |
+
+The local knowledge and ingestion images were about 148 MB each per Docker image inspect. The newer ingestion tag emitted the run-linked trace for replay `f4324b9bd9984de28c6cbce082b0b763` in 2.063 seconds, keeping all counts and the index revision unchanged. The replayable snapshot was 3,700,074 bytes. Local digest evidence is separate from CI image builds and registry publication.
+
+### Next integration
+
+Phase 3 starts with M7 over the accepted cards, source dates, current coverage tags and stable citations. Define shared topic labels and trend windows with Nafay, then prepare named clusters, monthly series and representative evidence. Both students still need to provide ten hand-written queries each, verify graded relevance, and sample real record eligibility and deduplication. Integrate M3 and M13 without changing the recorded fixtures on this branch. The [AI log](docs/ai-usage.md) and [decision record](docs/decisions/0003-knowledge-index-and-evidence-identity.md) record the work and the open student review.
+
+## Phase 3 handoff
+
+M7 is implemented on `feat/irtaza-niche-trends`. [Phase 3 PR #11](https://github.com/nafayhassan799/scd-idea-lab/pull/11) targets `feat/irtaza-ingestion-rag` at `7b9cc201c66bb777e3bcd0be80493a544b3e4385` while [Phase 2 PR #7](https://github.com/nafayhassan799/scd-idea-lab/pull/7) is open. [Issue #9](https://github.com/nafayhassan799/scd-idea-lab/issues/9) tracks Phase 3. Git identity is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
+
+| Commit | Scope |
+| --- | --- |
+| `125dc6b` | Private revision-checked M6 export, additive update-date storage and replay, knowledge integration tests |
+| `ea79754` | M7 clustering, observed activity, gaps, API, Docker and Kubernetes overlay |
+| `97a51fb` | M7 deterministic fixtures, real-corpus smoke and CI image and integration checks |
+| `6db5f38` | M7 documentation, measured results and student worksheet |
+
+### Completion and architecture
+
+| Requirement | State and verification |
+| --- | --- |
+| Reuse M6 and preserve Phase 2 | Snapshot checksum and identity audit matched. Replayed metadata only. Existing retrieval tests and quality gate passed. |
+| Canonical, deterministic clustering | Fourteen named seeded clusters using existing vectors. Primary membership, credible overlaps, ambiguity and outliers are tracked separately. |
+| Monthly UTC trend analysis | Publication or creation and update events are tracked separately. Explicit coverage, incomplete months, missing dates and comparison reasons. All four labels exercised in fixtures. |
+| Recurring pains and gaps | Strict source evidence, distinct origins and products, original quotes, dates where known, and counterevidence. The real corpus abstained in every niche. |
+| API and integration | Versioned Pydantic models, read/refresh authorization, bounded filters, metrics, readiness and run/job traces. Live wiring into M3/M8/M13 remains open. |
+| Delivery | Three local commit-tagged images built and checked as UID 10001. M7 TCP egress denial verified in Compose. Kubernetes overlay rendered client-side. Full cluster and image scanning remain open. |
+| Student evaluation | [Worksheet and instructions](docs/trends-review.md) provided. Each student still independently authors ten queries, reviews relevance and inspects niche evidence. |
+
+M5 is the only external egress boundary in the collection stack. M4 feeds M6i, which writes Postgres and uses its existing MiniLM model artifacts. M6 serves search and evidence and supplies a private keyset export to M7 on `trends-internal`. M7 analyzes one canonical card vector each and atomically saves the current result in the `trends-state` volume. It rejects stale reads when the M6 revision changes. Read and trace contracts for the planned M3/M8/M13 wiring live in the [trends API](docs/trends-api.md). For example, M3 calls `GET /niches?scope_id=discover-42&skills=accessibility` and passes the returned `analysis_id` to subsequent `/niches/niche_accessibility_v1/trends` and `/gaps` reads. M8 consumes matching evidence references and abstentions. M13 correlates the JSON `agent=trends` events with run or job scope and parent step.
+
+Changed paths include `contracts/trends.py`, `services/kb/{analytics.py,main.py,schema.sql}`, `jobs/ingestion/{index.py,normalize.py}`, `services/trends/`, `docker-compose.{knowledge,trends}.yml`, `.env.example`, `k8s/trends/`, `tests/{test_knowledge.py,test_trends.py,smoke_trends.py}`, `.github/workflows/knowledge-checks.yml`, `README.md`, `context.md`, and `docs/{ai-usage.md,knowledge-api.md,trends-api.md,trends-review.md,decisions/0004-seeded-niche-analytics.md}`.
+
+### Reproduce the local verification
+
+Run in the repo root using the existing `scd-phase2` project and its ignored `.scd-tools/phase2.env`. Preserve the original `KB_POSTGRES_PASSWORD` and other Phase 2 credentials. Add `KB_ANALYTICS_TOKEN`, `TRENDS_API_TOKEN` and `TRENDS_REFRESH_TOKEN` as distinct private values. Optional settings are `TRENDS_MAX_RECORDS` and `TRENDS_SETTINGS_JSON`. M7 sets `TRENDS_KB_URL` to `http://kb:8000` in Compose. `TRENDS_STATE_FILE` points to `/var/lib/scd-trends/current.json`. The external scheduler uses `TRENDS_URL` for the internal M7 service. Image tags use `SCD_KB_IMAGE_TAG` and `SCD_TRENDS_IMAGE_TAG`.
+
+```powershell
+$env:SCD_KB_IMAGE_TAG = '97a51fb'
+$env:SCD_TRENDS_IMAGE_TAG = '97a51fb'
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml')
+Get-FileHash .idea-lab-data/p2-corpus-v1.jsonl -Algorithm SHA256
+docker compose @scdCompose config --quiet
+docker compose @scdCompose --profile jobs build kb ingestion trends
+docker compose @scdCompose up -d --wait kb trends
+docker compose @scdCompose run --rm --no-deps ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+docker compose @scdCompose exec -T trends python -m services.trends.refresh --job-id phase3-real-corpus
+$scdEnv = ConvertFrom-StringData (Get-Content .scd-tools/phase2.env -Raw)
+$env:KB_API_TOKEN = $scdEnv.KB_API_TOKEN
+Get-Content tests/smoke_trends.py -Raw | docker exec -i -e KB_API_TOKEN scd-phase2-trends-1 python -
+docker stats --no-stream scd-phase2-trends-1 scd-phase2-kb-1 scd-phase2-kb-db-1
+$scdPublicIp = docker exec scd-phase2-tools-1 python -c "import socket; print(socket.gethostbyname('api.github.com'))"
+docker exec scd-phase2-trends-1 python -c "import socket,sys; socket.create_connection((sys.argv[1],443),timeout=2)" $scdPublicIp
+kubectl kustomize k8s/trends
+```
+
+The preserved snapshot has SHA-256 `bbe346224cf145c310604f0d515cc6cb0620355aed4b7ca9b5f9d0a36e7bd650`. The database stayed on volume `scd-phase2_kb-postgres`. No source collection or model recomputation was needed. The migration added `source_record.updated_at`. Replay `2e00ffab4faa46afa85ce252dca15a05` filled 2,377 existing dates in 4.948 s and advanced `d00cc656-0cfd-4c24-86af-362085c4d75d:1` to `:2`. Replay `94567e8e29c140168c676599b0a8aec7` took 5.025 s and kept `:2` with zero backfills. Before and after there were 2,180 canonical cards, 2,491 source records and 2,537 citations, with the same ordered record, card, independent origin and citation identity digest `240a9ca9853da3417190ee32e57c85e6`.
+
+| Local image tag | Image ID | Bytes |
+| --- | --- | ---: |
+| `scd-kb:97a51fb` | `sha256:50d9f401928d62825373bed8376a03e252cda3e769b1c6fbf5ddd227fedf343e` | 148,388,795 |
+| `scd-ingestion:97a51fb` | `sha256:368bc9cb0098f73f68be03e41aa6583dc9bf9743af7d30b3b85bc7f0b1adc887` | 148,403,521 |
+| `scd-trends:97a51fb` | `sha256:fcec90ab44bfc621aea2f435f29cf1e0a476339a748d32e019a6ef3bdfdac09d` | 71,979,827 |
+
+M7 reached M6 inside Compose. A direct TCP connection to a resolved public IPv4 address on port 443 returned `Network is unreachable`. M7 has no published port. Image IDs above came from local Docker and the Kubernetes overlay expects a registry reference once publishing and scanning are available. See [deployment coordination](k8s/trends/README.md).
+
+### Results from the preserved corpus
+
+On 2026-12-05 UTC, both refreshes produced `analysis_57a613c38a0cb224a2528390422ab658` against M6 revision `d00cc656-0cfd-4c24-86af-362085c4d75d:2`. M6 used `sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:model_quint8_avx2.onnx:masked-mean-l2-v1`. M7 used `seeded-niches-and-observed-activity-v1` and taxonomy `idea-lab-niches-v1`. The two refreshes took 3.306 s and 2.701 s. Five in-container list calls had a median of 21.92 ms. A Docker sample immediately after smoke reported 159.8 MiB for M7, 103.2 MiB for M6 and 81.56 MiB for Postgres. Smoke round-tripped all 70 exposed representative citations through M6 and checked equality of their stored evidence objects.
+
+M7 analyzed all 2,180 canonical cards and gave 1,639 a primary niche, including 79 with credible overlap. The 541 unassigned comprise 64 ambiguous and 477 outlier cards.
+
+| Niche | Primary cards | Niche | Primary cards |
+| --- | ---: | --- | ---: |
+| Scheduling and project planning | 291 | Education and language learning | 147 |
+| Collaborative writing and design | 140 | Customer support and issue tracking | 138 |
+| Workflow automation and developer tools | 136 | Knowledge and research tools | 111 |
+| Forms, surveys and feedback | 111 | Energy and asset monitoring | 108 |
+| Commerce and inventory | 97 | Analytics and visualization | 95 |
+| Search, indexing and data catalogs | 94 | Accessibility and inclusive interfaces | 90 |
+| Budgeting and expense tracking | 47 | Event and community operations | 34 |
+
+GitHub supplied 511 repository creation dates from 2008-04-07 to 2026-11-27 and 511 repository push dates. Hacker News supplied 114 submissions observed only 2026-12-01 through 2026-12-05. npm supplied 1,866 version update dates and zero publication dates. All three sources were fresh at capture. Classifications were 0 rising, 0 flat, 0 saturated, and 14 insufficient evidence. There were 0 supported pains and 0 candidate feature gaps. The data primarily contain public descriptions and repository or package metadata. Historical comparisons lack sufficient observations in the same windows, and those descriptions rarely supply independent needs or deficits.
+
+For `niche_planning_v1`, the incomplete December bucket had 45 unique cards across 48 memberships, including one Hacker News submission, 14 GitHub pushes, and 33 npm version updates. GitHub was the eligible source for comparing June–August with September–November. Both windows had zero observed qualifying products in this niche, yielding insufficient evidence. Representative citations include `ev_9327f81fff27bcd2f38d797e39a73be4` ([advanced-cron-scheduler](https://www.npmjs.com/package/advanced-cron-scheduler)) and, for Search, `ev_bb808e8a9ad8f941a3f976b96fe6dd44` ([open-webSearch](https://github.com/Aas-ee/open-webSearch)).
+
+### Tests, integration and Phase 4
+
+Ruff, mypy (72 files), and pip check passed. Host discovery ran 78 cases with 58 passing and 20 integration skips when external test services were unset. The isolated PostgreSQL/pgvector and Redis test containers passed all 12 knowledge tests. The 11 M7 fixture and API tests passed. The unchanged 20-query retrieval quality gate passed. Hybrid recall@5 was 1.000, MRR@5 0.975 and nDCG@5 0.96458. Median hybrid retrieval latency on the small regression fixture was 46.89 ms.
+
+```powershell
+& .venv/Scripts/python.exe -m ruff check .
+& .venv/Scripts/python.exe -m mypy contracts services jobs
+& .venv/Scripts/python.exe -m pip check
+& .venv/Scripts/python.exe -m unittest discover -s tests -v
+& .venv/Scripts/python.exe -m unittest discover -s tests -p test_trends.py -v
+```
+
+The knowledge workflow configures `KB_TEST_DATABASE_URL` for a dedicated `kb_test`, `KB_EVAL_DATABASE_URL` for a dedicated `kb_eval`, and `KB_TEST_REDIS_URL`, and prepares the verified MiniLM artifacts before running `python -m unittest discover -s tests -p test_knowledge.py -v` and `python -m jobs.ingestion.evaluate --gate`. Only point these fixtures at disposable test schemas and databases. The existing application checks run separately in PR CI.
+
+With isolated `kb_test` and `kb_eval` databases available on the local Compose Postgres server, run the same integration checks from PowerShell.
+
+```powershell
+$env:KB_TEST_DATABASE_URL = 'postgresql://kb:' + $scdEnv.KB_POSTGRES_PASSWORD + '@kb-db:5432/kb_test'
+$env:KB_EVAL_DATABASE_URL = 'postgresql://kb:' + $scdEnv.KB_POSTGRES_PASSWORD + '@kb-db:5432/kb_eval'
+$env:KB_TEST_REDIS_URL = 'redis://kb-cache:6379/0'
+$scdMounts = @('-v',"${PWD}/tests:/app/tests:ro",'-v',"${PWD}/contracts:/app/contracts:ro",'-v',"${PWD}/services/kb:/app/services/kb:ro",'-v',"${PWD}/jobs/ingestion:/app/jobs/ingestion:ro")
+docker compose @scdCompose run --rm --no-deps @scdMounts -e KB_TEST_DATABASE_URL -e KB_TEST_REDIS_URL --entrypoint python ingestion -m unittest discover -s tests -p test_knowledge.py -v
+docker compose @scdCompose run --rm --no-deps @scdMounts -e KB_EVAL_DATABASE_URL --entrypoint python ingestion -m jobs.ingestion.evaluate --gate
+```
+
+Coordinate live M3/M8/M13 wiring and namespace policies with Nafay. The query-selected sample and seeded vocabulary remain limitations. A market claim needs better historical coverage and direct reports. Both students still need to author ten retrieval queries independently, reconcile relevance judgments, and inspect cluster coherence, monthly semantics and source evidence. Full Kubernetes deployment and image scanning are pending.
+
+For Phase 4, agree with Nafay on the four-scorer-to-six-dimension mapping and the `POST /score` input and abstention contract. Reuse canonical M6 evidence, freshness and independent origins. Keep computed features and gate facts separate from rubric-based judgment. Return per-dimension evidence IDs, score or abstention, confidence, reason, model and rubric versions, alongside effort estimates, source and platform counts, same-user duplicates and legal/safety blockers. Begin with deterministic fixtures for normal, thin-evidence, timeout and malformed-response cases. M7's observed activity is contextual evidence, and its abstentions should stay explicit. M9 implementation starts in the next phase.
+
+## Phase 4 handoff
+
+Irtaza Abid (24i-3085), GitHub `izumi622`, reviewed Nafay's open draft PRs and implemented M9 on `feat/irtaza-validation-scorers`. [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) targets verified Phase 3 head `089c5a29ab28d0741173228ba9eb07d6d9ba5131` on `feat/irtaza-niche-trends` while [PR #11](https://github.com/nafayhassan799/scd-idea-lab/pull/11) is open. [Issue #12](https://github.com/nafayhassan799/scd-idea-lab/issues/12) tracks M9. The repo-local Git author is `Irtaza Abid <190212548+izumi622@users.noreply.github.com>`.
+
+| Commit | Phase 4 scope |
+| --- | --- |
+| `db3cb47` | M6 read-version endpoint, verified evidence acquisition, four parallel workers, versioned backend interface, M9 API and M11 adapter |
+| `c9f8e96` | Pinned M9 Docker image, internal Compose and Kubernetes overlay, service and contract tests, real-corpus smoke and CI image matrix |
+| `1c32782` | Rubric and integration documents, verified peer reviews and smoke, strict server-side Kubernetes validation in CI |
+
+### Nafay's AI-assisted reviews
+
+The authenticated CLI identity was `izumi622`. Exactly five open PRs belonged to Nafay, all draft with no existing review or discussion before submission. I reviewed each diff from its declared base, focusing on Nafay's own deployment changes where a PR merged the earlier scouting or knowledge branches. GitHub checks at review were green for all five. The review state was `COMMENTED` for each. Formal student approval and remediation remain pending. No review was submitted on a branch owned by Irtaza.
+
+| PR and exact reviewed head | Submitted review | Finding and recommendation | Local checks at the reviewed head |
+| --- | --- | --- | --- |
+| [#1 gateway rate limits](https://github.com/nafayhassan799/scd-idea-lab/pull/1), `4148cc068d0ee8a00b43640a2121c972738dbef1` | [Comment](https://github.com/nafayhassan799/scd-idea-lab/pull/1#pullrequestreview-6202191523) | `services/gateway/main.py:117` keys browser authentication limits by the proxy peer unless forwarding is trusted. Configure narrowly trusted forwarding and add an ingress test with distinct users. The Redis Lua increment and expiry are atomic, with rounded-up Retry-After. | Two gateway tests passed from the isolated archive. Inspected the installed Uvicorn proxy default and deployment settings. No new live two-client test. |
+| [#2 verdict cache](https://github.com/nafayhassan799/scd-idea-lab/pull/2), `1a88c3804308711a5bbd4eff716df8d2e66b11c8` | [Comment](https://github.com/nafayhassan799/scd-idea-lab/pull/2#pullrequestreview-6202191689) | `services/verdict/cache.py:45` has no in-flight coalescing for a cold key. Consider bounded coalescing if burst suppression is needed. Existing input-complete keys, run rebinding and replay bypass support correctness. | Three focused cache tests passed. Four concurrent mock cold requests evaluated and wrote four times. |
+| [#4 Kubernetes baseline](https://github.com/nafayhassan799/scd-idea-lab/pull/4), `cc62d1d5fa36111ac9b29afcfcd3f768101b64e1` | [Comment](https://github.com/nafayhassan799/scd-idea-lab/pull/4#pullrequestreview-6202191930) | `k8s/redis.yaml:37` uses one 64 MiB no-eviction instance for verdict entries and gateway quotas. Put quotas behind an independent memory budget and test cache exhaustion. Add TLS before public ingress exposure. | Kustomize rendering passed. Inspected restricted namespace, default deny, storage, HPA, probes and rollback recipe. No new cluster test. |
+| [#8 Kubernetes scouting](https://github.com/nafayhassan799/scd-idea-lab/pull/8), `2cc6ba227da5454e16ea6babd0fb209ff403e331` | [Comment](https://github.com/nafayhassan799/scd-idea-lab/pull/8#pullrequestreview-6202192129) | `k8s/scouting-network.yaml:28` allows Scout to reach M5 and the smoke enrolls work via operator exec. Complete M3 budget admission and a bounded Scout CronJob while preserving separate credentials. The persistent budget and isolated egress are appropriate. | Kustomize rendering and all 20 source-service tests passed, including failure handling and concurrent budgets. No new live provider smoke. |
+| [#10 Kubernetes knowledge](https://github.com/nafayhassan799/scd-idea-lab/pull/10), `96eb2bf19fdde83047b1731800971be8853058b6` | [Comment](https://github.com/nafayhassan799/scd-idea-lab/pull/10#pullrequestreview-6202192369) | `k8s/knowledge-network.yaml:9` leaves KB standalone under default deny. Add restricted live analytics ingress and its separate Secret when combining #11. Keep both checksum checks and Redis-independent readiness. | Kustomize rendering, 11 tests on disposable local pgvector and Redis, and the unchanged 20-query retrieval gate passed. No new cluster import. |
+
+### M9 scope and contracts
+
+The PDFs specify one deployable M9 module, four independently testable workers, exactly six M11 dimensions, and a favorable high score for all six. M9 runs as one separate internal service.
+
+| Worker | Dimensions | Evidence and output |
+| --- | --- | --- |
+| Demand | `demand_pain` | Direct relevant needs and contradictory reports, deduplicated origins and recency |
+| Competition | `competition`, `differentiation` | Same audience and core functionality, canonical competitors, explicit feature alternatives or limits, cited duplicate candidates |
+| Feasibility | `feasibility`, `learning` | Saved skills, interest, goal, compute and time, verified technical analogues, coarse cited effort |
+| Risk | `risk` | Named dependency concerns, declared privacy and deployment context, narrowly supported blocking restrictions |
+
+M3 sends the saved versions and calls authenticated `POST /validate` or one of `POST /score/{demand,competition,feasibility,risk}`. M9 uses authenticated `GET /revision`, `POST /search` and `GET /evidence/{id}` from M6, and reads optional M7 trend and gap context at the same revision. It admits six simultaneous validation requests with one shared bounded evidence stage and four independent 2.5-second deadlines per request. It returns six slots and a `verdict_request` for M11. An M7 abstention cannot become positive market evidence. M3 controls any budgeted M4/M5 escalation. M12 checks claims, and M13 can correlate evidence/stage logs and worker logs by `scope` and `parent_step`. Worker basis hashes support selective reruns after changes, within the same owner and identical relevant evidence. See [API and integration](docs/validation-api.md).
+
+The rubric is `m9-validation-v1`. Six separately versioned YAML files define 0–5 anchors and synthetic examples. `deterministic-evidence-rubric-v1` is the only active scoring backend. It has no inference cost or token measurements. The typed `RubricTask` and `BackendDecision` define the proposed M10 operation. M9 leaves thresholds, sensitivity and verdict decisions to M11. Formula and evidence limits are available in [Scoring rubrics](docs/validation-rubrics.md) and [ADR 0005](docs/decisions/0005-parallel-validation-and-verified-evidence.md).
+
+Changed paths include `contracts/validation_scoring.py`, `services/validation_scorers/`, `services/kb/main.py`, `docker-compose.validation.yml`, `.env.example`, `k8s/validation/`, `rubrics/m9/`, `tests/{test_validation_scorers.py,smoke_validation_scorers.py,test_knowledge.py}`, `.github/workflows/knowledge-checks.yml`, `README.md`, `context.md`, and the API, rubric, decision, and AI disclosure pages in `docs/`.
+
+### Reproduce Phase 4
+
+Use the existing `scd-phase2` project. Add a separate private `VALIDATION_API_TOKEN` in ignored `.scd-tools/phase2.env`. Preserve the existing `KB_API_TOKEN`, `KB_ANALYTICS_TOKEN`, `TRENDS_API_TOKEN`, `TRENDS_REFRESH_TOKEN` and `KB_POSTGRES_PASSWORD`. M9 uses `VALIDATION_KB_URL` and `VALIDATION_TRENDS_URL` for internal service addresses. `SCD_VALIDATION_IMAGE_TAG` and `SCD_KB_IMAGE_TAG` select build tags. M9 does not connect to Postgres or Redis. The K8s overlay uses `validation-api-credentials`, `kb-api-credentials` and optional `trends-api-credentials` with `token` keys. Compatible image tags and existing standard services must be set by the operator.
+
+```powershell
+$env:SCD_KB_IMAGE_TAG = 'c9f8e96'
+$env:SCD_TRENDS_IMAGE_TAG = '97a51fb'
+$env:SCD_VALIDATION_IMAGE_TAG = 'c9f8e96'
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml','-f','docker-compose.validation.yml')
+docker compose @scdCompose config --quiet
+docker compose @scdCompose build kb validation
+docker compose @scdCompose up -d --wait kb trends validation
+Get-FileHash .idea-lab-data/p2-corpus-v1.jsonl -Algorithm SHA256
+Get-Content tests/smoke_validation_scorers.py -Raw | docker compose @scdCompose exec -T validation python - | Set-Content -Encoding utf8 .idea-lab-data/phase4-validation-smoke.json
+& .venv/Scripts/python.exe -m tests.smoke_validation_scorers --replay .idea-lab-data/phase4-validation-smoke.json
+docker stats --no-stream scd-phase2-validation-1 scd-phase2-kb-1 scd-phase2-trends-1
+$scdPublicIp = docker exec scd-phase2-tools-1 python -c "import socket; print(socket.gethostbyname('api.github.com'))"
+docker exec scd-phase2-validation-1 python -c "import socket,sys; socket.create_connection((sys.argv[1],443),timeout=2)" $scdPublicIp
+kubectl kustomize k8s/validation
+& .venv/Scripts/python.exe -m ruff check .
+& .venv/Scripts/python.exe -m mypy contracts services jobs
+& .venv/Scripts/python.exe -m pip check
+& .venv/Scripts/python.exe -m unittest discover -s tests -v
+```
+
+The revision was `d00cc656-0cfd-4c24-86af-362085c4d75d:2`. No snapshot replay or source collection was needed for Phase 4. The existing `scd-phase2_kb-postgres` volume retained 2,180 canonical cards, 2,491 memberships and 2,537 citation chunks, with identity digest `240a9ca9853da3417190ee32e57c85e6`. The snapshot hash stayed `bbe346224cf145c310604f0d515cc6cb0620355aed4b7ca9b5f9d0a36e7bd650`.
+
+| Verified local image tag | Image ID | Bytes |
+| --- | --- | ---: |
+| `scd-kb:c9f8e96` | `sha256:8ac3f4b9f1f72610bcf0c36a4cef151f26a2a0a1c48f623a914895c7a828277d` | 148,391,032 |
+| `scd-validation:c9f8e96` | `sha256:3086eeb587a9be6ac2b36d9e8cc8822d585697645d6491b90742a490213a0adf` | 51,541,246 |
+
+Both images used UID 10001. M9 had no host port and attached only to `scd-phase2_validation-internal`. It reached M6 and M7. A numeric public TCP connection on port 443 returned `Network is unreachable`. The M9 Kubernetes manifests rendered locally. CI also exercises server-side strict validation in a disposable kind cluster. Deployment, resource verification on the designated project cluster, image scan and registry publication remain pending.
+
+### Live scoring and regression results
+
+The idea was a scheduler with task retry for student societies. Two bounded hybrid M6 queries produced twelve distinct IDs to check, of which ten verified and met the lexical relevance filter for each evidence-bearing run. The 10 used citations all resolved to identical M6 evidence and represented ten independent origins on one platform (npm). Technical evidence included `ev_9327f81fff27bcd2f38d797e39a73be4` from [advanced-cron-scheduler](https://www.npmjs.com/package/advanced-cron-scheduler). M7 analysis `analysis_57a613c38a0cb224a2528390422ab658` reported insufficient evidence for both classification and gaps.
+
+| Same proposal, different saved profiles | Budget | Evidence-linked estimate | Feasibility | Learning | Median M9 HTTP latency | M11 verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Portfolio profile v1 | 108 h | 55 h | 5 | 5 | 223.98 ms | INSUFFICIENT_EVIDENCE |
+| Time-constrained course profile v2 | 3 h | 50 h | 1 | 1 | 234.90 ms | INSUFFICIENT_EVIDENCE |
+| Thin-evidence profile v1 | 108 h | unavailable | abstained | abstained | 53.10 ms | INSUFFICIENT_EVIDENCE |
+
+Demand, competition, differentiation, and risk abstained on both evidence-bearing runs. The thin case abstained in all six slots. M11 accepted the exact three M9 payloads through its existing HTTP handler. The evidence gate stopped each run, because the two evidence-bearing cases had one platform and the thin case had none. The worker times in final samples were 1–4 ms. All request medians were based on three calls per case. Docker sampled 43.43 MiB for M9, 99.57 MiB for M6 and 68.8 MiB for M7 after the smoke. Fixture success cases and synthetic risk blockers are documented separately.
+
+Host unittest discovery ran 92 cases with 72 passes and 20 external-integration skips. Dedicated Postgres and Redis verified all 12 knowledge tests and the unchanged 20-query retrieval gate, with hybrid recall@5 1.000, MRR@5 0.975, nDCG@5 0.96458 and local median hybrid latency 34.10 ms. M7's 11 and M9's 14 deterministic tests ran in host discovery and are configured in the knowledge CI job. Ruff, mypy (83 files) and `pip check` passed locally. The workflow's temporary `kb_test` and `kb_eval` databases are separate from the real corpus. Reuse the Phase 3 disposable-database test commands with the Phase 4 Compose file and a built ingestion image. Set the `KB_TEST_REDIS_URL` to the dedicated test Redis instance or a disposable logical database.
+
+### Next phase
+
+Complete M3 live dispatch, authorized additional evidence, M12 entailment review, M13 stage import and the final cluster checks with Nafay. The lexical baseline misses paraphrases and treats source-supplied claims conservatively. Planning effort and confidence are preliminary estimates. Multi-platform support and public market evidence remain sparse in the demonstrated case.
+
+Both students still independently author ten retrieval queries each, reconcile relevance judgments, and inspect corpus quality and niche coherence. Phase 5 requires at least 300 versioned scoring examples, at least 60 genuinely hand-checked examples, a disjoint evaluation split, and a distinct verdict-tuning dataset. Fine-tune a 1B–3B model with LoRA or QLoRA, compare base, tuned and hosted fallback on the same checked evaluation set, and keep hosted inference behind M5. The M9 backend contract and fixed rubric baseline are ready for that phase.
+
+## Phase 5 handoff
+
+Phase 5 runs on `feat/irtaza-model-finetuning` from the verified Phase 4 head `f3766d4093e99a2132d2cbe520b0c05cdef06776`. The stacked [PR #16](https://github.com/nafayhassan799/scd-idea-lab/pull/16) implements [issue #15](https://github.com/nafayhassan799/scd-idea-lab/issues/15). The preceding [Phase 4 PR #14](https://github.com/nafayhassan799/scd-idea-lab/pull/14) remains open with 19 successful checks. The repository-local author is Irtaza Abid and the GitHub CLI identity was verified as `izumi622`.
+
+### Formal approval recheck
+
+Irtaza authorized formal approvals following the AI-assisted reviews, conditional on a PR being ready for review and free of blocking defects. On 2026-12-05 all five still had draft status, the same heads as Phase 4, green CI, and their previous COMMENT reviews. No approval was submitted and no PR was merged.
+
+| Draft PR | Rechecked head | Checks passed | Outstanding finding |
+| --- | --- | ---: | --- |
+| [#1](https://github.com/nafayhassan799/scd-idea-lab/pull/1#pullrequestreview-6202191523) | `4148cc068d0ee8a00b43640a2121c972738dbef1` | 11 | Proxy-aware authentication quota isolation |
+| [#2](https://github.com/nafayhassan799/scd-idea-lab/pull/2#pullrequestreview-6202191689) | `1a88c3804308711a5bbd4eff716df8d2e66b11c8` | 11 | Optional cold-key coalescing under load |
+| [#4](https://github.com/nafayhassan799/scd-idea-lab/pull/4#pullrequestreview-6202191930) | `cc62d1d5fa36111ac9b29afcfcd3f768101b64e1` | 12 | Separate quota memory from cache and add TLS before external deployment |
+| [#8](https://github.com/nafayhassan799/scd-idea-lab/pull/8#pullrequestreview-6202192129) | `2cc6ba227da5454e16ea6babd0fb209ff403e331` | 14 | Live approval admission and Scout CronJob |
+| [#10](https://github.com/nafayhassan799/scd-idea-lab/pull/10#pullrequestreview-6202192369) | `96eb2bf19fdde83047b1731800971be8853058b6` | 17 | Analytics ingress and separate credential when integrating the later M7 overlay |
+
+### Architecture, data, and operation
+
+M10 is a standalone internal service. It verifies a local adapter or merged artifact, applies the pinned tokenizer's chat template, validates every structured result, retries invalid local outputs once, and optionally asks M5 for approved hosted inference. M5 alone owns provider egress, credentials and spend enforcement. M9 can select an authenticated M10 client while retaining its deterministic mode. M11 continues to decide the verdict. The [API and fallback contract](docs/scoring-model-api.md), [ADR](docs/decisions/0006-verified-model-artifacts-and-hosted-budget.md), and `k8s/model/` document routes, budgets, secret names and the CPU rollout.
+
+The laptop has an i7-8850H (6 cores/12 threads), 15.81 GiB visible RAM (1.76 GiB free at capture), Quadro P2000 4,096 MiB (compute capability 6.1; driver 573.71), and 16.86 GiB C: / 11.19 GiB D: free at capture. Docker Desktop 28.3.2 runs Linux amd64 under WSL 2. The Qwen2.5‑1.5B‑Instruct checkpoint uses verified revision `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` and SHA‑256 `dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee`. The source is Apache‑2.0. Weights downloaded once to ignored `.idea-lab-data/m10/base`. [Full pin](data/m10/base-model.json) · [Training commands and notebook](docs/model-training.md)
+
+The 420 candidate examples are split by 70 families as 300 training, 60 validation and 60 held-out test. A separate six-family verdict-tuning set is unlabelled and excluded. The model labels are Codex-assisted and all evidence is synthetic. Exactly zero cases are currently hand-checked. The worksheet hides candidate labels and allocates 30 cases per student. [Split hashes](data/m10/v1/manifest.json) · [Independent worksheet](data/m10/v1/review.md)
+
+### Measured pilot
+
+Native PyTorch `2.7.1+cu118` executed CUDA kernels on the Quadro P2000. The Qwen NF4 QLoRA pilot updated 1,089,536 parameters over 16 optimizer steps and saw 32 training candidates in 207.22 seconds. On the same eight validation examples, completion loss moved from 1.20601 to 0.67719. Peak allocated VRAM was 1.32 GiB. The adapter ID is `qwen2.5-1.5b-m10-e33dda021dc069ec`. The adapter, tokenizer, exact settings, checksums and step log are under ignored `.idea-lab-data/m10/adapter`. [Training workflow](docs/model-training.md)
+
+The original base produced 0/12 valid JSON replies on the fixed compact test. The 16-step QLoRA adapter produced 12/12 valid JSON replies, 8/12 schema-valid replies and 6/6 correct abstentions. It produced no matched numeric predictions on the six compact reference-scored cases. The deterministic scorer was within one point on 1/6 reference-scored cases and had 6/6 correct abstentions on the same subset. [Protocol, full deterministic run and paired examples](docs/model-evaluation.md)
+
+The offline Docker service verified and loaded the pilot's merged weights as `qwen2.5-1.5b-m10-merged-e33dda021dc069ec`. The laptop's CPU float16 generation reached the 85-second deadline for one evidence-bearing differentiation case and returned a typed abstention. A second case with no qualifying feasibility evidence abstained in 28 ms. The measured CPU container used about 0.56 GiB at the end of the smoke; mapped weights are larger and a completed generation may fault additional pages in. Keep the deterministic default for this laptop's CPU deployment.
+
+An isolated M9 instance used the internal authenticated M10 route. A real M6 query returned no qualifying evidence after two retrieval calls. M10 returned six supported abstentions, all four M9 workers completed, and the typed M11 payload contained all six slots. The HTTP request took 2.57 seconds. Local model egress was denied and provider requests remained disabled. Recorded tests cover hosted accept, denial, retry, timeout and identity rules. A real hosted-model comparison requires user approval, provider configuration and its own budget.
+
+Ruff, mypy (101 files) and both Python environments' dependency checks passed. Host discovery ran 109 tests with 89 passes and 20 external integration skips. The PR pipelines include GPU-independent M10 tests, the Postgres/Redis retrieval gate, all service images and strict model overlay validation in disposable Kubernetes. The local Docker model image runs as UID 10001 with private networking and read-only mounted weights. Designated cluster rollout remains separate. [PR checks](https://github.com/nafayhassan799/scd-idea-lab/pull/16/checks)
+
+### Extended checkpoint and Phase 6 readiness
+
+The 56-step run trained on 112 candidate examples in 482.36 seconds. Mean training loss was 0.75537 and validation loss decreased from 1.20601 to 0.42364. Peak allocated VRAM was 1.32 GiB. Its adapter and verified two-shard merge are in `.idea-lab-data/m10/adapter-56` and `.idea-lab-data/m10/merged-56`. The exact hashes and per-step measurements are committed alongside the pilot. [Training and manifests](docs/model-training.md)
+
+On the same compact 12 cases, the extended checkpoint returned 12 valid JSON objects, seven valid contract outputs and six correct reference abstentions. It returned zero usable numeric predictions on six reference-scored cases. Median GPU latency was 11.23 seconds. Both local model comparisons incurred zero API cost. Keep deterministic M9 active and use these artifacts and trace identifiers to build the Phase 6 harness. The academic gate still needs 30 independent hand checks and 150 original contributions from each student, full human-reference comparison, and an authorized hosted run. [Measured comparison and drift plan](docs/model-evaluation.md) · [Student workflow](docs/model-dataset.md)
+
+The native CUDA M10 endpoint verified the extended adapter ID `qwen2.5-1.5b-m10-20e456c736820322`. The live risk request returned HTTP 200 and `local_tuned` with an abstention in 10.10 seconds. A feasibility request needed one corrective retry before the service abstained in 22.74 seconds. The thin-evidence shortcut abstained in 18 ms. [Live GPU endpoint results](data/m10/runs/p2000-56/http-m10-gpu.jsonl)
+
+## Phase 6 handoff
+
+Phase 6 is stacked from Phase 5 head `b04d71121fbafa61c1f521fe5a955eaf587555fd` on `feat/irtaza-evaluation-drift`. [Issue #17](https://github.com/nafayhassan799/scd-idea-lab/issues/17) · [PR #19](https://github.com/nafayhassan799/scd-idea-lab/pull/19)
+
+### Nafay review
+
+Irtaza authorized a Codex-assisted review under `izumi622`. PR #13 remained a draft, with 18/18 GitHub checks and 12/12 local M7 tests at `f2af6675af21044d64ddf827ad995473afdabf1c`. The COMMENT asks for the M9 general revision endpoint, a compatible rollout for `coverage_revision`, refresh after ingestion and coverage transitions, and the paired M9 reader network policy. The review also verified separate read, refresh and analytics credentials and single-writer PVC semantics. No other new Nafay PR appeared in the repository listing. [Submitted COMMENT](https://github.com/nafayhassan799/scd-idea-lab/pull/13#pullrequestreview-6202824540)
+
+PRs #1, #2, #4, #8 and #10 retained the draft status, exact reviewed SHAs and unresolved findings in the Phase 5 table above. Recheck counts were 11, 11, 12, 14 and 17 successful checks. No duplicate comments or formal approvals were submitted and no PR was merged.
+
+### M10 numeric remediation
+
+The verified tokenizer audit aligned all 300 training completions through the pinned chat template and EOS. The original dataset has 240 numerical and 60 abstention labels with consistent qualifying-ID shape. Numeric score and confidence tokens represented 1,800 of 14,830 completion tokens, and all scored examples had the same first evidence ID, `ev-1`. The Phase 5 behavior pointed to weak decision supervision and ambiguity about unfavorable versus missing evidence. The v2 prompt makes this distinction explicit and emphasizes score/confidence token loss eightfold. This combined trial cannot attribute the improvement to an individual change.
+
+The native GPU finished all 300 training examples and 150 optimizer steps in 1,257.78 seconds. Weighted validation loss fell from 1.60558 to 0.31629. The 75-step midpoint passed every preliminary validation gate and was selected over the full-epoch checkpoint. It achieved six valid scores and five within one across six numeric references, five of six correct abstentions, and 11 of 12 full-contract-valid responses. The Phase 5 56-step checkpoint on that same validation subset had two valid scores and eight valid responses. On the disclosed regression benchmark the selected checkpoint achieved six numeric scores and 12/12 valid responses where the old checkpoint made zero valid numeric predictions. The regression still had MAE 1.3333 over six numeric pairs. [Model comparison and exact denominators](docs/model-evaluation.md)
+
+The selected adapter `qwen2.5-1.5b-m10-63f44df27a93e5dc` saved in `.idea-lab-data/m10/adapter-numeric-v2/step-75` passed SHA-256 checks and was merged once to `.idea-lab-data/m10/merged-numeric-v2`. The live CUDA HTTP server returned competition 1.0 at confidence 0.48 with `ev-1` in 22.23 seconds. A second request without admissible records abstained in 9 ms. The M9 HTTP client accepted the identical score and model identity. M11 accepted six slots and still applied its evidence gate. M9 remains deterministic by default while student scoring and calibration against real evidence are pending. [Training and manifests](docs/model-training.md) · [GPU HTTP evidence](data/m10/runs/p2000-numeric-v2/http.json)
+
+The same endpoint also scored a synthetic record carrying an M6-shaped identifier and cited that exact ID. A controlled probe sent injected malformed JSON through the production M10 HTTP handler and used the real CUDA model on the single corrective retry. It returned a validated competition score of 1.0. [Retry evidence](data/m10/runs/p2000-numeric-v2/http-controlled-retry.json)
+
+### M13 evaluation and drift
+
+The M13 fixture gate passed all 18 rule-labelled verdict cases across six tuning and twelve final cases, the M9 contract and citation checks, the 20-query retrieval gate and 14 recorded behavior cases. The optional isolated accounts run also exercised genuine M3 approval and decline transitions with recorded search, bringing the behavior total to 16. The hybrid retrieval fixture measured precision@5 0.260, recall@5 1.000, MRR@5 0.975 and nDCG@5 0.96458. All returned synthetic citations were verified. A moved reference in a disposable copy deliberately caused one false GO and a nonzero exit. [Passing run](data/evaluation/runs/phase6/fixture-integrated.json) · [Intentionally failed run](data/evaluation/runs/phase6/intentional-failure.json)
+
+Read-only M6 export at `d00cc656-0cfd-4c24-86af-362085c4d75d:2` returned 2,180 canonical cards and 2,491 source memberships. M7 still had 14 insufficient-evidence classifications and zero supported recurring pains or gaps. Two reads found no card changes. The controlled drift report detected 25 new, 15 removed and 10 changed cards, an unavailable source, source and niche distribution shifts, and abstention drift. It suppressed the eight-sample citation-support change. [Live snapshot baseline](data/evaluation/live-baseline-v1.json) · [Live drift](data/evaluation/runs/phase6/live-drift.json) · [Controlled drift](data/evaluation/runs/phase6/controlled-drift.json) · [Collection follow-up #18](https://github.com/nafayhassan799/scd-idea-lab/issues/18)
+
+Producer traces and read-only export contract cover M4, M5, M6i, M6, M7, M9, M10 and evaluation. The root harness reports correlated run and step IDs without payload content or credentials. The evaluation image runs as UID 10001, has a fixture mode verified with networking disabled, and exposes the pinned live, suspended nightly and post-ingestion Job templates. The shared dashboard ingestion and designated-cluster execution remain separate. Host tests ran 118 cases with 98 passes and 20 external integration skips. [Evaluation contract](docs/evaluation-api.md) · [Drift policy](docs/drift.md) · [Kubernetes Jobs](k8s/evaluation/README.md)
+
+Phase 7 can use these gates, reports and templates for Jenkins and delivery. The academic workflow still requires each student's ten independent retrieval queries, thirty scoring reviews, 150 contributions, independently recorded verdict judgments, joint citation inspection and full human-reference comparison. No human checks or live hosted provider measurements have been recorded. [Student checklist](docs/student-evaluation.md)
+
+## Phase 7 work in progress
+
+The branch `feat/irtaza-jenkins-delivery` is stacked on Phase 6 and tracked by [issue #20](https://github.com/nafayhassan799/scd-idea-lab/issues/20) and [draft PR #21](https://github.com/nafayhassan799/scd-idea-lab/pull/21). Nafay's six PRs remained drafts at the same reviewed heads, so existing comments were retained.
+
+A separate `idea-lab-p7` Minikube cluster started with Calico and a restricted `idea-validator` namespace. Its M13 fixture Job completed and the report PVC bound. A separate fixture-labelled pod's TCP connection to 1.1.1.1:443 timed out under the deny-egress policy. The Phase 6 evaluation image was pushed to the localhost registry with digest `sha256:cc8e2ee5af674c68675edaf232c249959fa6da34fd1aa9bf5ea8f3a26c8a4c74`. Jenkins source smoke build 1 checked out commit `a48b04481892e5d3b90726d9dcf293a0e51e9592`; this run did not build or deploy.
+
+The full Jenkins delivery pipeline and nightly execution, image scans, corpus import, model workload, cross-service policy tests, rollback and real evidence improvement remain unfinished. [Verification details](docs/phase7-progress.md) · [Evidence issue #18](https://github.com/nafayhassan799/scd-idea-lab/issues/18)

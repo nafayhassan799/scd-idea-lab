@@ -1,0 +1,16 @@
+{"step": 1, "loss": 1.3913002014160156, "gradient_norm": 2.2291035652160645, "elapsed_seconds": 88.15, "allocated_cuda_bytes": 1189142016}
+{"step": 2, "loss": 1.350312352180481, "gradient_norm": 1.84035325050354, "elapsed_seconds": 94.69, "allocated_cuda_bytes": 1189142016}
+{"step": 3, "loss": 1.252237856388092, "gradient_norm": 2.143455743789673, "elapsed_seconds": 101.82, "allocated_cuda_bytes": 1189142016}
+{"step": 4, "loss": 1.1139768362045288, "gradient_norm": 1.220916748046875, "elapsed_seconds": 108.2, "allocated_cuda_bytes": 1189142016}
+{"step": 5, "loss": 0.867184042930603, "gradient_norm": 1.0435236692428589, "elapsed_seconds": 115.34, "allocated_cuda_bytes": 1189142016}
+{"step": 6, "loss": 0.7288701832294464, "gradient_norm": 0.8311255574226379, "elapsed_seconds": 123.72, "allocated_cuda_bytes": 1189142016}
+{"step": 7, "loss": 1.0126256942749023, "gradient_norm": 0.7387270927429199, "elapsed_seconds": 131.04, "allocated_cuda_bytes": 1189142016}
+{"step": 8, "loss": 0.8544863164424896, "gradient_norm": 1.0157524347305298, "elapsed_seconds": 138.3, "allocated_cuda_bytes": 1189142016}
+{"step": 9, "loss": 0.8065773844718933, "gradient_norm": 0.7313334941864014, "elapsed_seconds": 146.19, "allocated_cuda_bytes": 1189142016}
+{"step": 10, "loss": 1.0250734388828278, "gradient_norm": 1.2932860851287842, "elapsed_seconds": 153.35, "allocated_cuda_bytes": 1189142016}
+{"step": 11, "loss": 0.7571803331375122, "gradient_norm": 0.7392978668212891, "elapsed_seconds": 161.28, "allocated_cuda_bytes": 1189142016}
+{"step": 12, "loss": 1.1549380421638489, "gradient_norm": 0.9172101020812988, "elapsed_seconds": 167.88, "allocated_cuda_bytes": 1189142016}
+{"step": 13, "loss": 0.724169135093689, "gradient_norm": 0.8692050576210022, "elapsed_seconds": 174.98, "allocated_cuda_bytes": 1189142016}
+{"step": 14, "loss": 0.7985818684101105, "gradient_norm": 0.8914770483970642, "elapsed_seconds": 182.09, "allocated_cuda_bytes": 1189142016}
+{"step": 15, "loss": 0.9524973332881927, "gradient_norm": 1.3023779392242432, "elapsed_seconds": 188.32, "allocated_cuda_bytes": 1189142016}
+{"step": 16, "loss": 0.786575049161911, "gradient_norm": 1.1732693910598755, "elapsed_seconds": 195.44, "allocated_cuda_bytes": 1189142016}

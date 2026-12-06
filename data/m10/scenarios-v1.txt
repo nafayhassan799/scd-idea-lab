@@ -1,0 +1,70 @@
+school librarians|inventory damaged books|barcode inventory|circulation export|Python
+apartment coordinators|schedule shared laundry|laundry bookings|offline booking|JavaScript
+community gardeners|coordinate plot watering|watering reminders|drought view|SQL
+youth choir directors|practice voice parts|audio practice queue|transposed playback|Swift
+local bakeries|predict leftover bread|production forecasts|expiry notes|Python
+independent bike shops|organize repair tickets|repair tracking|parts ordering|TypeScript
+rural health volunteers|schedule mobile visits|visit allocation|offline forms|Kotlin
+club treasurers|reconcile membership dues|dues reconciliation|renewal export|SQL
+language tutors|prepare listening drills|speech exercises|transcript alignment|JavaScript
+museum volunteers|check gallery labels|label audits|multilingual previews|Python
+junior swim coaches|plan lane rotation|lane scheduling|attendance heatmap|Dart
+community radio hosts|index show segments|segment indexing|chapter markers|Go
+food rescue dispatchers|match donated meals|donation routing|cold-chain alerts|Python
+university lab stewards|reserve microscopes|equipment reservation|damage logs|Java
+tenant association secretaries|archive meeting decisions|decision archive|agenda voting|Ruby
+course teaching assistants|organize office queues|queue triage|anonymous follow-ups|TypeScript
+neighborhood instrument lenders|track instrument condition|condition tracking|photo inspection|Kotlin
+independent translators|share glossary updates|terminology approval|translation memory export|Rust
+campus shuttle supervisors|count riders|ridership counts|route capacity alerts|SQL
+student film crews|plan daily shoots|shoot scheduling|location permits|JavaScript
+veterinary clinic receptionists|organize pet check-ins|appointment intake|multi-pet reminders|Python
+community sports referees|manage match availability|referee availability|travel coordination|Go
+letterpress operators|track print batches|print batch logs|ink inventory|Ruby
+residential energy coordinators|inspect meter readings|meter comparisons|anomaly notes|Python
+charity clothing sorters|route donated uniforms|donation sorting|size availability|Java
+student robotics clubs|record bench tests|bench test logs|sensor calibration|C++
+ceramics studio managers|plan kiln firing|kiln schedules|temperature curves|Python
+language exchange organizers|pair conversation partners|partner matching|attendance recovery|JavaScript
+heritage trail volunteers|report damaged trail signs|asset inspections|geotagged evidence|Dart
+home repair cooperatives|share tool availability|tool reservations|maintenance calendar|SQL
+small orchard managers|document pruning tasks|tree records|seasonal planning|Kotlin
+community theaters|allocate backstage shifts|crew rotation|rehearsal reminders|TypeScript
+photography collectives|license member images|rights tracking|usage history|Ruby
+student accessibility testers|audit campus kiosks|kiosk audits|tactile guidance|JavaScript
+market stall organizers|assign vendor spaces|stall allocation|occupancy map|Go
+independent animation teams|manage shot feedback|shot annotations|frame compare|Python
+school sport coordinators|organize bus rosters|trip rosters|alternate pickup|Java
+coastal cleanup teams|record litter locations|litter tracking|offline maps|Dart
+volunteer interpreters|take shift requests|interpretation assignment|language coverage|SQL
+music school administrators|allocate rehearsal rooms|room timetables|scheduling conflict alerts|Kotlin
+specialist seed sellers|record variety stock|seed tracking|germination history|Ruby
+open lecture organizers|publish session notes|session abstracts|chapter index|Go
+community woodshops|audit safety inductions|induction tracking|supervisor handoffs|TypeScript
+neighborhood animal foster teams|match temporary carers|foster placement|supply handover|JavaScript
+student astronomy clubs|plan telescope viewing|observation windows|cloud forecasts|Python
+library digitization teams|check scanned pages|scan review|text reconciliation|Rust
+small delivery co-ops|assign cargo trikes|cargo allocation|maintenance rotation|Go
+accessible transport volunteers|record lift availability|lift status|outage notices|Dart
+apprentice archivists|catalog historical maps|map cataloging|extent search|Java
+after-school coding mentors|track practice topics|practice progression|paired mentoring|TypeScript
+local gallery curators|track art loan dates|loan reminders|insurance expiry|Ruby
+community hiking guides|assign trip leaders|leader availability|weather checklists|Python
+oral history volunteers|track consent updates|consent tracking|pseudonym export|Kotlin
+small aquarium shops|monitor tank servicing|service records|water chemistry alerts|Java
+student science fairs|route project judging|judge assignment|conflict of interest check|SQL
+public art maintenance teams|schedule mural inspection|mural inspection|paint degradation notes|Go
+community publishing groups|approve manuscript revisions|revision approval|citation annotations|Python
+makerspace event hosts|prepare reservation kits|kit reservations|availability estimates|JavaScript
+independent shoe repairers|collect repair intake|repair intake|material substitutions|Dart
+heritage language teachers|review writing lessons|lesson review|vocabulary alerts|Kotlin
+student civic clubs|plan voter education workshops|workshop tasks|venue rotation|SQL
+small appliance repair cooperatives|match replacement parts|part lookup|model compatibility|Rust
+charity bike donation coordinators|allocate donated bikes|donation assessment|refurbishment estimates|Go
+summer course instructors|collect project feedback|feedback intake|offline moderation|TypeScript
+public library outreach teams|arrange mobile libraries|book van scheduling|stock transfers|Python
+school debate judges|organize debate ballots|ballot collection|tie-break replay|Java
+neighborhood rainwater monitors|log rain barrel levels|level monitoring|maintenance alerts|Kotlin
+student microgrant committees|review contract deadlines|grant timelines|reminder approvals|SQL
+community audiobook narrators|match scripts to readers|narrator selection|pronunciation glossary|Ruby
+city compost volunteers|collect waste eligibility notes|compost audit|source tags|Dart

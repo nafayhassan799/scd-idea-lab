@@ -148,7 +148,7 @@ function ValidateScreen({ profile, profileError, api, token, runId, onRun, goPro
     setWhatIfError('');
     try {
       const started = await api(`/ideas/${idea}/whatif`, {
-        method: 'POST', body: { base_version: version, change_id: choice.change_id },
+        method: 'POST', body: { base_version: version, change_id: choice.change_id, ...(choice.live && { live: choice.live }) },
       });
       onRun(started.run_id);
     } catch (failure) {
@@ -256,8 +256,7 @@ function App() {
   return <div className="app-layout">
     <Sidebar session={session} view={view} navigate={navigate} logout={signOut} />
     <div className="main-layout">
-      <header className="topbar"><span>Workspace <span aria-hidden="true">/</span> <strong>{currentLabel}</strong></span>
-        <span className="mode"><i aria-hidden="true" />Recorded mode</span></header>
+      <header className="topbar"><span>Workspace <span aria-hidden="true">/</span> <strong>{currentLabel}</strong></span></header>
       <main className={`content ${session ? '' : 'signed-out'}`} id="content">
         {!session && <AuthScreen onSession={signedIn} />}
         {session && view === 'profile' && (profile === undefined ? <>

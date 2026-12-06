@@ -35,6 +35,7 @@ function Metrics({ data }) {
           <div><dt>Declined</dt><dd>{data.budget.declined}</dd></div>
           <div><dt>Waiting</dt><dd>{data.budget.waiting}</dd></div>
         </dl>
+        <p className="subtle">Verdict cache · {data.verdict_cache_hits} hits · {data.verdict_cache_misses} misses</p>
         <h3 className="latency-heading">Measured agent latency</h3>
         {data.latency.length === 0 ? <p className="subtle">No timed calls yet.</p> :
           <div className="table-scroll"><table className="latency-table">
@@ -46,6 +47,11 @@ function Metrics({ data }) {
           </table></div>}
       </section>
     </div>
+    {data.corpus_drift && <section className="panel monitor-selector" aria-label="Corpus drift">
+      <PanelHeading title="Corpus drift" detail={time.format(new Date(data.corpus_drift.observed_at))} />
+      <p>Index {data.corpus_drift.index_revision} · Baseline {data.corpus_drift.baseline_index_revision}</p>
+      <p>{data.corpus_drift.critical} critical findings · {data.corpus_drift.warnings} warnings</p>
+    </section>}
   </>;
 }
 
@@ -70,10 +76,26 @@ function Trace({ trace, replay, result, replaying, error, openVerdict }) {
       <tbody>{trace.events.map(({ event, recorded_at: recordedAt }) => <tr key={event.sequence}>
         <td>{recordedAt ? time.format(new Date(recordedAt)) : '—'}</td>
         <td>{agents[event.agent] || event.agent}</td>
-        <td><strong>{event.message}</strong>{event.tool && <small>{event.tool}</small>}</td>
+        <td><strong>{event.message}</strong>{event.tool && <small>{event.tool}</small>}
+          {event.verdict_cache && <small>Verdict cache {event.verdict_cache}</small>}</td>
         <td>{event.duration_ms == null ? '—' : `${number(event.duration_ms)} ms`}</td>
       </tr>)}</tbody>
     </table></div>
+    {trace.producer_steps?.length > 0 && <div className="trace-reviews">
+      <h3>Service steps</h3>
+      <div className="table-scroll"><table className="trace-table">
+        <thead><tr><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Operation</th><th scope="col">Latency</th></tr></thead>
+        <tbody>{trace.producer_steps.map((step) => <tr key={step.step_id}>
+          <td>{time.format(new Date(step.ts))}</td>
+          <td>{agents[step.agent] || step.agent}</td>
+          <td><strong>{step.tool}{step.status && ` · ${step.status}`}</strong>
+            {[step.model, step.rubric_version, step.prompt_version, step.index_revision, step.budget_status]
+              .filter(Boolean).map((detail, index) => <small key={index}>{detail}</small>)}
+          </td>
+          <td>{step.status === 'reused' ? '—' : `${number(step.latency_ms)} ms`}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </div>}
     {trace.challenges.length > 0 && <div className="trace-reviews">
       <h3>Claim reviews</h3>
       <ul>{trace.challenges.map(({ review, duration_ms: duration }) => <li key={review.dimension}>

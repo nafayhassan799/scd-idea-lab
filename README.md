@@ -2,7 +2,7 @@
 
 CS4032 semester project by Nafay Hassan (24i-3095) and Irtaza Abid (24i-3085).
 
-Idea Lab is the student workspace for registration, profiles, Discover, validation activity, verdicts, evidence challenges, idea history, what-if revisions, and comparison. Validate uses the signed-in student's saved profile and calls M11 using recorded scoring inputs. The portfolio fixture reproduces the assignment's worked example. The thin-evidence fixture demonstrates abstention. Both use synthetic citations.
+Idea Lab is the student workspace for registration, profiles, Discover, validation activity, verdicts, evidence challenges, idea history, what-if revisions, and comparison. Discover and Validate use the signed-in student's saved profile and can run against the indexed corpus when the live services are enabled. The portfolio and thin-evidence fixtures reproduce the assignment's worked verdict and abstention examples with synthetic citations.
 
 ## Run the recorded workflow
 
@@ -85,6 +85,15 @@ The gateway accepts `POST /ideas/{idea_id}/challenge` with `base_version` and `d
 
 With a saved profile, open **Discover** and leave the niche blank for a general search or enter **Education** or **Developer tools**. The Ideator matches the recorded catalog by niche and hours and uses skills and interests to order the proposals. One recorded debate round surfaces gap evidence and removes the calendar proposal after the Critic verifies a same-audience duplicate. Remaining ideas go through Validate and appear with ranked verdicts and evidence links. Use **Open verdict** to see all six dimensions. The validation runs also appear in Idea history.
 
+Choose **Live indexed evidence** to search the current M7 analysis. Enter a niche label, representative term, or niche ID, or leave it blank to review up to six profile-ranked niches. Each prototype starts from a supported gap with at least two distinct cards and origins. The Skeptic presents related products when M7 supplies counterevidence. The Critic removes a proposal only when an indexed excerpt explicitly matches its feature and audience. Up to four reviewed proposals can enter live Validate with the cited gap and pinned M6 revision. Discover reports insufficient gap evidence when the selected niches supply no qualifying proposals.
+
+Live Discover requires the [M7](k8s/trends/README.md) and [M9](k8s/validation/README.md) overlays on Kubernetes and an up-to-date M7 analysis. For Compose, add the student app and live wiring files to the existing scouting, knowledge, trends, and validation stack. Supply the normal app `POSTGRES_PASSWORD` and the documented service credentials in the ignored environment file. Import the corpus and refresh M7 before running live Discover.
+
+```powershell
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.yml','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml','-f','docker-compose.validation.yml','-f','docker-compose.live.yml')
+docker compose @scdCompose up -d --build --wait
+```
+
 The gateway accepts `POST /discover` with an optional `niche` and returns a run ID. `GET /discover/{run_id}` returns the saved debate and current states of its Validate runs. The UI refreshes until they finish. A niche with no recorded match or a profile with too few hours returns an explanation and an empty list. The current search uses a synthetic catalog and recorded scoring. Live niche analysis, retrieval, and proposal generation remain separate integrations.
 
 ## AgenticOps
@@ -100,6 +109,142 @@ Invoke-RestMethod -Method Post -Uri "$scdBase/runs/$($scdRun.run_id)/replay" -He
 ```
 
 The current dashboard covers the signed-in student's recorded Validate runs, including verdicts produced by Discover. Older events without timestamps or measured latency keep those fields blank.
+
+## Live scouting and controlled fetches
+
+M4 collects a bounded sample from Hacker News, GitHub and npm. M5 performs all upstream calls and enforces provider limits, cache policy and run or job budgets. The normalized public records can be indexed for Discover and Validate.
+
+Use three distinct service credentials with at least 32 characters each. This PowerShell example generates temporary local credentials in the current shell.
+
+```powershell
+$env:TOOLS_FETCH_TOKEN = [guid]::NewGuid().ToString('N')
+$env:TOOLS_BUDGET_TOKEN = [guid]::NewGuid().ToString('N')
+$env:SCOUTS_API_TOKEN = [guid]::NewGuid().ToString('N')
+$env:SCD_SCOUT_IMAGE_TAG = git rev-parse --short HEAD
+docker compose -p scd-scouting -f docker-compose.scouting.yml up --build --wait
+& .venv/Scripts/python.exe -m tests.smoke_scouting --scouts-container scd-scouting-scouts-1
+```
+
+The host accesses M5 at `127.0.0.1:8008`. Inside Compose, M4 is on the internal network and reaches M5 at `http://tools:8000`. M4 does not publish a host port in Compose. The smoke command reaches M4 from inside its container and reports live provider counts and provenance. View source events with `docker compose -p scd-scouting -f docker-compose.scouting.yml logs tools scouts`.
+
+Without Docker, install the development requirements from the project root. Set the same credential variables in the processes that need them and start these in separate terminals.
+
+```powershell
+& .venv/Scripts/python.exe -m uvicorn services.tools.main:app --host 127.0.0.1 --port 8008
+& .venv/Scripts/python.exe -m uvicorn services.scouts.main:app --host 127.0.0.1 --port 8009
+```
+
+The tools process needs both `TOOLS_FETCH_TOKEN` and `TOOLS_BUDGET_TOKEN`. Scouts need `TOOLS_FETCH_TOKEN` and `SCOUTS_API_TOKEN`. Optional `TOOLS_GITHUB_TOKEN` authenticates public GitHub search. `TOOLS_STATE_DB` defaults to `.scd-tools/state.sqlite3` outside Docker. `SCOUTS_TOOLS_URL` defaults to `http://127.0.0.1:8008` outside Docker. The configuration names are listed in [.env.example](.env.example).
+
+Enroll the run or job before fetching. From a local PowerShell shell with the credentials set:
+
+```powershell
+$scdTools = 'http://127.0.0.1:8008'
+$scdScope = @{kind='job'; id="demo-$([guid]::NewGuid().ToString('N'))"}
+$scdBudget = @{scope=$scdScope; pages=8; steps=16} | ConvertTo-Json
+$scdAdmin = @{Authorization="Bearer $env:TOOLS_BUDGET_TOKEN"}
+Invoke-RestMethod -Method Put -Uri "$scdTools/budgets" -Headers $scdAdmin -ContentType application/json -Body $scdBudget
+
+$scdRequest = @{scope=$scdScope; query='task scheduling'; limit_per_source=2} | ConvertTo-Json
+$scdScoutAuth = @{Authorization="Bearer $env:SCOUTS_API_TOKEN"}
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8009/scout' -Headers $scdScoutAuth -ContentType application/json -Body $scdRequest
+
+$scdFetch = @{scope=$scdScope; operation='github_search'; query='task scheduling'; limit=2} | ConvertTo-Json
+$scdFetchAuth = @{Authorization="Bearer $env:TOOLS_FETCH_TOKEN"}
+Invoke-RestMethod -Method Post -Uri "$scdTools/fetch" -Headers $scdFetchAuth -ContentType application/json -Body $scdFetch
+```
+
+Use the on-demand example with the host-native M4 process. With Compose, use the smoke command or run the job from the scout container after enrollment.
+
+```powershell
+& .venv/Scripts/python.exe -m services.scouts.cli --job-id $scdScope.id --limit 2 --query 'task scheduling'
+docker compose -p scd-scouting -f docker-compose.scouting.yml exec -T scouts python -m services.scouts.cli --job-id $scdScope.id --source hackernews --limit 2
+```
+
+The CLI emits JSON on stdout. Use a unique admitted job ID for each scheduled collection. It exits with code 2 when every selected source is unavailable. Scheduled Kubernetes workloads and the M3 approval and M13 trace integrations are pending. The [scouting contract](docs/scouting-contract.md) gives error codes, operation schemas, source policies and deployment boundaries. The [handoff](context.md) records the verified implementation and remaining work.
+
+## Knowledge base and ingestion
+
+M6i replays source snapshots into a dedicated PostgreSQL database with pgvector. M6 serves keyword and vector retrieval, hybrid reranking, citation lookup, and source coverage. Redis caches search results by index revision. M6 supplies the evidence used in live Validate and the M7 analysis used by live Discover.
+
+Set `KB_API_TOKEN` to a separate 32+ character service credential and `KB_POSTGRES_PASSWORD` to a URL-safe local database password. Keep the Phase 1 credentials from the [scouting setup](#live-scouting-and-controlled-fetches). Store local credentials outside the snapshot mount. The example below uses environment variables in the current shell and a project dedicated to the knowledge stack.
+
+Use the original database credential when reusing an existing Phase 2 volume. The local verified stack stored its values in the ignored `.scd-tools/phase2.env` and passed that file to Compose with `--env-file`.
+
+```powershell
+$env:KB_API_TOKEN = [guid]::NewGuid().ToString('N')
+$env:KB_POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:SCD_KB_IMAGE_TAG = git rev-parse --short HEAD
+$scdCompose = @('-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml')
+New-Item -ItemType Directory -Force .idea-lab-data | Out-Null
+docker compose @scdCompose --profile jobs build
+docker compose @scdCompose up --wait
+```
+
+To collect a bounded public source snapshot, the operator admits the plan using the M5 budget credential from the host. The job uses the M4 service and receives its own Scout credential. Choose a batch ID once for each deliberately approved collection plan. Rerun the same collection command and snapshot after an interruption.
+
+```powershell
+& .venv/Scripts/python.exe -m jobs.ingestion.collect admit --batch p2-corpus-v1
+docker compose @scdCompose run --rm --entrypoint python ingestion -m jobs.ingestion.collect collect --batch p2-corpus-v1 --snapshot /snapshots/p2-corpus-v1.jsonl
+docker compose @scdCompose run --rm ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+Get-Content tests/smoke_knowledge.py -Raw | docker compose @scdCompose exec -T kb python -
+```
+
+The model is checksum-verified at build time and used offline at runtime. `KB_SNAPSHOT_DIR` overrides the ignored host snapshot directory. `KB_CACHE_TTL` defaults to 300 seconds. In Compose, `KB_DATABASE_URL` and `KB_REDIS_URL` point at `kb-db` and `kb-cache` on the internal network. M6, Postgres, and Redis have no published host ports. See the [API contract](docs/knowledge-api.md), [collection and evaluation](docs/knowledge-dataset.md), and [verification handoff](context.md).
+
+## Niche analytics
+
+M7 clusters canonical M6 cards with their existing MiniLM embeddings, reports monthly source observations, and surfaces repeated, cited pains or candidate gaps when the evidence supports them. Live M7 is an internal service. The recorded application workflows remain available.
+
+In the ignored `.scd-tools/phase2.env` add distinct 32-character or longer values for `KB_ANALYTICS_TOKEN`, `TRENDS_API_TOKEN`, and `TRENDS_REFRESH_TOKEN`. Keep the existing credentials when reusing the Phase 2 volume. Use the existing snapshot to fill the new update-date column.
+
+```powershell
+$env:SCD_KB_IMAGE_TAG = git rev-parse --short HEAD
+$env:SCD_TRENDS_IMAGE_TAG = $env:SCD_KB_IMAGE_TAG
+$scdCompose = @('--env-file','.scd-tools/phase2.env','-p','scd-phase2','-f','docker-compose.scouting.yml','-f','docker-compose.knowledge.yml','-f','docker-compose.trends.yml')
+docker compose @scdCompose --profile jobs build kb ingestion trends
+docker compose @scdCompose up -d --wait kb trends
+docker compose @scdCompose run --rm --no-deps ingestion --snapshot /snapshots/p2-corpus-v1.jsonl
+docker compose @scdCompose exec -T trends python -m services.trends.refresh --job-id local-m7-refresh
+```
+
+Only the M7 analytics network connects `trends` to `kb:8000`. M7 uses no host port or external network and saves its current analysis on the `trends-state` volume. The Compose health check verifies process liveness before the initial refresh. Use `/ready` to check that the analysis matches M6. See the [API and integration contract](docs/trends-api.md), [student evaluation worksheet](docs/trends-review.md), and [Phase 3 verification](context.md#phase-3-handoff).
+
+## Live validation scoring
+
+M9 exposes four parallel workers through one internal service. It verifies M6 evidence and the index revision and returns six scoring slots and an M11-compatible payload. The current backend runs a deterministic rubric baseline.
+
+On the [Kubernetes deployment](k8s/validation/README.md), choose **Live evidence** in Validate. Enter the target audience and one core feature. The orchestrator sends the saved idea and profile to M9, saves the exact inputs sent to M11, and displays the verified citations with the verdict. An optional public npm query pauses for approval. Approval authorizes up to two upstream page attempts and one fetch step. The lookup is traced separately. The scoring workers use evidence that is already indexed and verifiable. Declining skips the external request and continues with live scoring.
+
+On a completed live verdict, use **Challenge** on a scored dimension to check whether the deterministic rubric reproduces its claim at the saved knowledge revision and observation date. A reproducible claim keeps its score and citations. A claim that fails a comparable audit is replaced with an abstention in a new verdict. A changed evidence basis or a tuned model claim is marked unreviewed. The audit uses indexed evidence and makes no hosted model call.
+
+Use **What-if** on the latest live verdict to edit its audience or core feature and create a new idea version with the same saved profile. A what-if run retrieves indexed evidence and reruns affected scoring workers. A completed worker can be reused when its basis and the evidence model match. This action uses no public-search approval or dispatch. Use **Compare this version** to inspect the score changes.
+
+Add a distinct 32-character or longer `VALIDATION_API_TOKEN` to the ignored Phase 2 environment file. Keep the existing `KB_API_TOKEN`, `TRENDS_API_TOKEN`, and database credentials. From the repository root, extend the [M7 Compose setup](#niche-analytics) with the following commands.
+
+```powershell
+$env:SCD_VALIDATION_IMAGE_TAG = git rev-parse --short HEAD
+$env:SCD_KB_IMAGE_TAG = $env:SCD_VALIDATION_IMAGE_TAG
+$scdCompose += @('-f','docker-compose.validation.yml')
+docker compose @scdCompose build kb validation
+docker compose @scdCompose up -d --wait kb trends validation
+Get-Content tests/smoke_validation_scorers.py -Raw | docker compose @scdCompose exec -T validation python - | Set-Content -Encoding utf8 .idea-lab-data/phase4-validation-smoke.json
+& .venv/Scripts/python.exe -m tests.smoke_validation_scorers --replay .idea-lab-data/phase4-validation-smoke.json
+```
+
+Use `VALIDATION_KB_URL` and `VALIDATION_TRENDS_URL` only for the permitted internal endpoints or localhost tests. M9 has no published port and needs no external inference. The smoke captures live scores and replays the exact payloads through the existing M11 HTTP application. See the [API and integration proposal](docs/validation-api.md), [scoring rubric](docs/validation-rubrics.md), and [Phase 4 handoff](context.md#phase-4-handoff).
+
+## M10 scoring model and dataset
+
+M10 is a standalone internal scorer. M9 uses the deterministic baseline by default and can opt into M10 after a checksum-verified tuned artifact is available. The current Qwen base is pinned by revision and SHA-256, with local GPU and notebook training commands in the [training guide](docs/model-training.md). Keep base, adapter and merged artifacts outside Git.
+
+Regenerate the 420 synthetic rubric candidates with `python -m jobs.scoring_model.dataset`. The [dataset guide](docs/model-dataset.md) describes the family-disjoint splits and independent student workflow. The [60-case worksheet](data/m10/v1/review.md) hides the proposed answers and is ready for both students.
+
+Add `docker-compose.model.yml` to the Phase 4 Compose files and configure the model token and artifact paths locally. M10 readiness requires the verified artifact and its expected model ID. The [API and fallback guide](docs/scoring-model-api.md) details the disabled-by-default M5 provider, budget approval, and offline runtime. See the [evaluation protocol](docs/model-evaluation.md) and [Phase 5 handoff](context.md#phase-5-handoff) for verification.
+
+## M13 evaluation and post-ingestion drift
+
+Run `python -m jobs.evaluation fixture --output .idea-lab-data/evaluation/fixture` for deterministic local checks. Pass the isolated M6 retrieval report with `--retrieval-report` to verify its ranking and citations. The [evaluation guide](docs/evaluation-api.md), [drift policy](docs/drift.md), [student checklist](docs/student-evaluation.md) and [evaluation Jobs](k8s/evaluation/README.md) describe the full reference workflow and the Phase 7 scheduler boundary.
 
 ## Run services without Docker
 
@@ -163,7 +308,22 @@ Set `SCD_BROWSER_EXECUTABLE` to use an installed Chrome instead of Playwright's 
 
 The service reads [the initial rules](config/verdict-rules.json) at startup. Set `VERDICT_RULES_PATH` to load a different file, including a file mounted from a Kubernetes ConfigMap. Testing a replacement ruleset requires restarting the service.
 
+## Gateway rate limits
+
+The gateway uses Redis for shared 60-second counters. Registration allows 30 requests per client address and login allows 60. Each signed-in account gets 20 requests per window across Validate, Discover, what-if, challenge, and replay. Throttled requests return HTTP 429 with `Retry-After`. Reads and decisions on already-paused runs use their existing routes. If Redis is unavailable, guarded actions return HTTP 503.
+
+Compose starts Redis on its internal network. For native development, run Redis separately and set `REDIS_URL`. Behind a reverse proxy, Uvicorn uses forwarded client addresses only from configured trusted peers. Set `FORWARDED_ALLOW_IPS` to your deployment's proxy addresses or networks. The UI proxy overwrites the forwarded client address with its connection peer. Without a trusted proxy setting, browser requests share the proxy's login and registration quotas.
+
+## Verdict cache
+
+Compose enables the Verdict Engine's Redis cache with a five-minute TTL. An exact repeat for the same student can reuse the calculation while keeping its own run and idea IDs. Cache keys include the idea text and title fingerprint, idea version, saved profile, scores and rubric versions, evidence and gate inputs, engine version, and complete rules. Earlier runs without an idea fingerprint are scoped to their saved idea ID.
+
+Validate shows the cache result in Run activity. AgenticOps displays cache hits and misses. Replay always computes a fresh result using the saved inputs. When Redis is unavailable, the engine evaluates the verdict directly. For native development, set `VERDICT_CACHE_REDIS_URL` to enable the cache.
+
 ## Handoff and remaining integration
 
+The [Jenkins setup and verification notes](docs/phase7-progress.md) cover the release and nightly evaluation jobs. The [student evaluation checklist](docs/student-evaluation.md) records the independently authored inputs needed for the full academic run.
+
+- The [Kubernetes walkthrough](k8s/README.md) deploys the recorded workspace, live scouting and the internal knowledge base. See the [M7 overlay](k8s/trends/README.md) for deploying and refreshing niche analytics.
 - [Draft scoring contract](docs/verdict-contract.md) defines the evidence, profile, gate facts and score payload Irtaza’s scorers will produce.
-- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes live Discover and claim review, live scoring and actual tool-budget enforcement, gateway rate limits, protected GitHub checks, and cluster deployment.
+- The [Nafay plan](Nafay_Hassan_24i-3095.md) and [Irtaza plan](Irtaza_Abid_24i-3085.md) track the full assignment. Outstanding work includes the full corpus import, live verdict claim review, tuned model serving and comparison, protected GitHub checks, and the remaining evaluation and submission evidence.

@@ -15,6 +15,49 @@ async function registerAndSaveProfile(page) {
   await page.getByRole('button', { name: 'Use example' }).click();
 }
 
+test('live validation waits for public search approval and shows verified citations', async ({ page }) => {
+  test.skip(process.env.SCD_LIVE_VALIDATION_TEST !== '1', 'Requires the live services and an indexed corpus');
+  await registerAndSaveProfile(page);
+  await page.getByRole('radio', { name: 'Live evidence' }).check();
+  await page.getByLabel('Idea title').fill('Expense tracking for student societies');
+  await page.getByLabel('Idea description').fill('Help student societies track expenses and keep a clear record of club spending.');
+  await page.getByLabel('Target audience').fill('student societies');
+  await page.getByLabel('Core feature').fill('expense tracking');
+  await page.getByLabel('Public npm search').fill('expense tracking');
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  const activity = page.getByRole('region', { name: 'Run activity' });
+  await expect(page.getByRole('region', { name: 'Budget approval' })).toBeVisible();
+  await expect(activity.getByText('POST /fetch', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approve public search' }).click();
+  const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
+  await expect(verdict).toBeVisible({ timeout: 50_000 });
+  await expect(activity).toContainText('M9 verified');
+  await expect(activity).toContainText('Public search ·');
+  await expect(verdict.getByText('Verified indexed evidence')).toBeVisible();
+  await expect(verdict.getByRole('link', { name: /npm|github|hackernews/i }).first()).toHaveAttribute('href', /^https:/);
+  await expect(verdict.getByRole('form', { name: 'Live scope revision' })).toBeVisible();
+});
+
+test('live verdict supports a what-if revision using indexed evidence', async ({ page }) => {
+  test.skip(process.env.SCD_LIVE_VALIDATION_TEST !== '1', 'Requires the live services and an indexed corpus');
+  test.setTimeout(60_000);
+  await registerAndSaveProfile(page);
+  await page.getByRole('radio', { name: 'Live evidence' }).check();
+  await page.getByLabel('Idea title').fill('Expense tracking for student societies');
+  await page.getByLabel('Idea description').fill('Help student societies keep a clear record of club spending.');
+  await page.getByLabel('Target audience').fill('student societies');
+  await page.getByLabel('Core feature').fill('expense tracking');
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  const verdict = page.getByRole('region', { name: 'Verdict', exact: true });
+  const edit = verdict.getByRole('form', { name: 'Live scope revision' });
+  await edit.getByLabel('Core feature').fill('expense approvals');
+  await edit.getByRole('button', { name: 'Apply as next version' }).click();
+  await expect(verdict.getByText('Idea version 2', { exact: false })).toBeVisible({ timeout: 25_000 });
+  const activity = page.getByRole('region', { name: 'Run activity' });
+  await expect(activity.getByText('M9 POST /revise').first()).toBeVisible();
+  await expect(activity.getByText('POST /fetch', { exact: true })).toHaveCount(0);
+});
+
 test('student can validate, apply what-if, compare versions and reopen history', async ({ page }) => {
   await registerAndSaveProfile(page);
   await page.getByRole('button', { name: 'Run validation' }).click();
@@ -92,6 +135,18 @@ test('Discover ranks evidence-backed ideas and opens the Validate verdict', asyn
   await expect(page.getByRole('region', { name: 'Verdict' }).getByText('BORDERLINE', { exact: true })).toBeVisible();
 });
 
+test('live Discover reports when no indexed niche matches', async ({ page }) => {
+  test.skip(process.env.SCD_LIVE_DISCOVER_TEST !== '1', 'Requires the live Trends and validation services');
+  await registerAndSaveProfile(page);
+  await page.getByRole('button', { name: 'Discover', exact: true }).click();
+  await page.getByLabel('Evidence source').selectOption('live');
+  await page.getByLabel('Niche', { exact: true }).fill('unmatched-integration-fixture-niche');
+  await page.getByRole('button', { name: 'Find ideas' }).click();
+  const results = page.getByRole('region', { name: 'Discover results' });
+  await expect(results.getByText('No indexed niche matched your search.')).toBeVisible({ timeout: 12_000 });
+  await expect(results.getByRole('button', { name: 'Open verdict' })).toHaveCount(0);
+});
+
 test('guided Validate pauses for clarification and approval before the recorded search', async ({ page }) => {
   await registerAndSaveProfile(page);
   await page.getByText('Guided search', { exact: true }).click();
@@ -135,4 +190,13 @@ test('AgenticOps shows the real run trace and replays its saved verdict', async 
   await expect(trace.getByRole('status')).toContainText('Replay matches the saved verdict');
   await trace.getByRole('button', { name: 'Open verdict', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Verdict', exact: true })).toBeVisible();
+});
+
+test('an identical validation shows its verdict cache hit', async ({ page }) => {
+  await registerAndSaveProfile(page);
+  const activity = page.getByRole('region', { name: 'Run activity' });
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  await expect(activity.getByText('Verdict cache miss', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Run validation' }).click();
+  await expect(activity.getByText('Verdict cache hit', { exact: true })).toBeVisible();
 });

@@ -1,0 +1,33 @@
+name: Scan a built image
+description: Archive a vulnerability report for the locally built image
+inputs:
+  image:
+    description: Exact local image tag to scan
+    required: true
+  component:
+    description: Component name for the report artifact
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Generate Trivy report
+      shell: bash
+      env:
+        SCD_SCAN_IMAGE: ${{ inputs.image }}
+      run: |
+        set -euo pipefail
+        scan_dir="$(mktemp -d "$RUNNER_TEMP/scd-image-scan.XXXXXX")"
+        trap 'rm -f "$scan_dir/image.tar"' EXIT
+        docker save -o "$scan_dir/image.tar" "$SCD_SCAN_IMAGE"
+        docker run --rm \
+          --mount "type=bind,source=$scan_dir,target=/scan" \
+          aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+          image --no-progress --input /scan/image.tar --scanners vuln --severity HIGH,CRITICAL \
+          --format json --output /scan/report.json --exit-code 0
+        cp "$scan_dir/report.json" "$RUNNER_TEMP/scd-image-scan.json"
+    - name: Archive scan report
+      uses: actions/upload-artifact@v4
+      with:
+        name: image-scan-${{ inputs.component }}
+        path: ${{ runner.temp }}/scd-image-scan.json
+        if-no-files-found: error

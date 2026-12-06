@@ -1,12 +1,15 @@
+import json
 from pathlib import Path
-from unittest import TestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
 
+import httpx2
 from fastapi.testclient import TestClient
 
 from contracts.discovery import DiscoverInput
 from contracts.verdict import VerdictRequest
 from services.critic.main import check_objection
 from services.ideation.main import app, catalog, propose
+from services.orchestrator.discovery import discover
 
 FIXTURE = (
     Path(__file__).resolve().parents[1] / "contracts" / "fixtures" / "portfolio.json"
@@ -54,3 +57,20 @@ class IdeationTests(TestCase):
             }
         )
         self.assertFalse(check_objection(changed).supported)
+
+
+class RecordedDiscoveryCompatibilityTests(IsolatedAsyncioTestCase):
+    async def test_ideation_keeps_the_recorded_request_shape(self):
+        profile = VerdictRequest.model_validate_json(FIXTURE.read_bytes()).profile
+        body = DiscoverInput(profile=profile, niche="testing")
+
+        def propose_recorded(request):
+            self.assertEqual(set(json.loads(request.content)), {"niche", "profile"})
+            return httpx2.Response(200, json={"proposals": [], "summary": "No recorded ideas match."})
+
+        async with httpx2.AsyncClient(base_url="http://ideation", transport=httpx2.MockTransport(
+            propose_recorded,
+        )) as ideation:
+            record, candidates = await discover(body, ideation, ideation, {})
+        self.assertEqual(record.mode, "recorded")
+        self.assertEqual(candidates, [])

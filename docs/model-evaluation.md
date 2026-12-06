@@ -1,0 +1,69 @@
+# M10 evaluation protocol
+
+Use the identical held-out examples for the deterministic M9 baseline, the original Qwen base, and the reloaded adapter. Hosted comparison requires a separately approved M5 budget and authorized provider; recorded fallback tests are not hosted evaluation. Current labels are Codex-assisted and unreviewed. The 60-case signed student check is still needed before final academic reporting.
+
+```powershell
+& .venv/Scripts/python.exe -m jobs.scoring_model.evaluate --models baseline --output .idea-lab-data/m10/eval-baseline
+& .idea-lab-data/p5-venv/Scripts/python.exe -m jobs.scoring_model.evaluate --models baseline base tuned --compact --output .idea-lab-data/m10/eval-compact
+& .idea-lab-data/p5-venv/Scripts/python.exe -m jobs.scoring_model.evaluate --models baseline base tuned --output .idea-lab-data/m10/eval
+```
+
+The compact mode picks the first scored and first abstention case per dimension from the pinned test file before running a model. The full mode uses all 60. Each model produces a JSONL row per case with the reference, raw output and rejection reason, plus a summary that pins exact case IDs and the test-file digest. The comparison scores one generation so malformed JSON is visible, whereas the serving API separately verifies a bounded retry.
+
+- Valid JSON and schema counts use all selected cases. The valid-citation rate identifies the number of outputs with a citation list that could be evaluated. Schema rejects a guessed ID and invalid score or confidence.
+- MAE uses matched numeric prediction/reference pairs, with the paired denominator reported. Within-one uses **all reference-scored cases**, including score abstentions, invalid results and timeouts. Correct abstentions use reference abstention cases.
+- Citation support compares returned IDs against synthetic reference IDs. This automated check is a proxy and does not replace a reviewer reading the claimed support. Record paired examples of improvement and regression.
+- Latency is measured around each case. Token totals use only model outputs for which counts exist. Resource numbers are sampled process memory and GPU allocated memory. Local execution has zero paid API cost. Do not attribute estimated hosted cost to an unrun provider.
+
+## Preliminary candidate results
+
+The 60-case deterministic run accepted 60/60 outputs. It scored 16 of 48 reference-scored cases, with MAE 0.75 on those 16 predictions and 12/48 within one point. It agreed with 12/12 reference abstentions. All 16 returned citations matched synthetic reference IDs. Median latency was 7.03 ms and sampled process RSS peaked at 44.50 MiB. [Full deterministic metrics](../data/m10/runs/p2000-pilot/baseline-full.json)
+
+The local comparison used a fixed 12-case subset with six reference scores from one held-out family and six reference abstentions across six other families. Base and adapter used the same NF4 inference engine on the Quadro P2000, 1,024 context, 112 output tokens, a 45-second cutoff and one generation per case. Each run used local inference with zero API cost. The original base wrapped its outputs in Markdown fences, yielding 0/12 valid JSON under the service contract. Its median was 18.58 seconds, with 5,382 input tokens and 818 generated tokens across 12 completions.
+
+| Model | Valid JSON | Valid schema and citations | Within one on reference scores | Correct abstentions | MAE (matched pairs) | Median latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Deterministic M9 | 12/12 | 12/12 | 1/6 | 6/6 | 1.00 (2) | 7.29 ms |
+| Original Qwen | 0/12 | 0/12 | 0/6 | 0/6 | unavailable (0) | 18.58 s |
+| QLoRA, 16 updates | 12/12 | 8/12 | 0/6 | 6/6 | unavailable (0) | 14.83 s |
+| QLoRA, 56 updates | 12/12 | 7/12 | 0/6 | 6/6 | unavailable (0) | 11.23 s |
+
+The baseline returned two citations, both matching the candidate reference. The original base had no parseable citation lists. The pilot emitted 12 parseable lists, 10 of which contained only admissible IDs, and had no valid scored citation. The pilot processed 5,382 input tokens and generated 506 output tokens. Peak sampled RSS was 43.68 MiB for the deterministic baseline, 446.11 MiB for the base and 135.31 MiB for the adapter. Peak CUDA allocation for the two Qwen runs was about 1.21 GiB. [Exact report and case IDs](../data/m10/runs/p2000-pilot/compact-comparison.json)
+
+On `family-380782d13e85-learning`, fine-tuning produced a valid abstention where the base emitted fenced JSON. On `family-f2b8db1e17d8-demand_pain`, the pilot improperly cited `ev-mirror` in an abstention, which the scorer rejected. On `family-f2b8db1e17d8-differentiation`, the pilot gave a valid abstention against the candidate score of 2. The 16-step pilot improved formatting and abstention agreement. Numeric calibration remains incomplete. [Base cases](../data/m10/runs/p2000-pilot/compact-base.jsonl) · [Pilot cases](../data/m10/runs/p2000-pilot/compact-tuned.jsonl)
+
+The 56-step checkpoint emitted only admissible IDs in all 12 citation lists. Five outputs attached those IDs to a null score and failed the response contract. In the same demand case, it replaced the inadmissible mirror citation with `ev-1` and `ev-2` but still abstained with nonempty citations. No numeric prediction passed validation, so there is no paired MAE or scored citation support estimate. This checkpoint used 5,382 input and 499 output tokens, 479.01 MiB peak sampled RSS and 1.21 GiB peak allocated VRAM. Lower validation loss coincided with shorter generation latency, while schema acceptance fell from eight to seven cases. Keep deterministic M9 as the normal scoring mode until numeric coverage and alignment improve on independently checked data. [Extended report](../data/m10/runs/p2000-56/compact-report.json) · [Extended case outputs](../data/m10/runs/p2000-56/compact-tuned.jsonl)
+
+In the live GPU-backed M10 HTTP smoke, the extended adapter passed readiness with its exact identity and returned a contract-valid risk abstention via `local_tuned` in 10.10 seconds. The candidate had a risk score of 4, so the abstention was a missed score. An in-sample feasibility request completed two real generations and then abstained in 22.74 seconds after validation failed. A held-out feasibility case without qualifying evidence abstained in 18 ms. [Live HTTP responses](../data/m10/runs/p2000-56/http-m10-gpu.jsonl)
+
+Retain the run-specific reports and JSONL outputs under `.idea-lab-data/m10` for Phase 6. Compare deterministic M9, base, tuned and any authorized hosted model on the full independently checked set. Review citation support against passages and retain the disjoint verdict set for M11 weights and confusion matrices. Pin each prompt, rubric, model, dataset and index revision in the evaluation and traces. As required by section 7 of the project guide, run the labelled evaluation as a Kubernetes Job and nightly from Jenkins. Generate a drift report after each ingestion for data freshness, niche coverage and verdict distribution, and track schema validity, abstention, citation support and latency with the same reference cases.
+
+## Phase 6 selection protocol
+
+The Phase 5 compact test is a disclosed regression benchmark. Checkpoint selection uses a fixed 12-case preview from the separate validation partition, one scored and one abstention case per dimension, preferring unused idea families. Each of the three checkpoints generates once per case with the same context and output limits. The provisional gate needs at least six scored and six abstention references, 50% valid numeric coverage on scored cases, 35% within one point on all scored cases, 85% full contract validity, 80% correct abstentions and zero observed invalid citation lists. Select by gate pass, then within-one count, correct abstentions, numeric coverage, contract validity and matched-pair MAE. Quantization, the rubric and Pydantic output contract remain fixed.
+
+```powershell
+& .idea-lab-data/p5-venv/Scripts/python.exe -m jobs.scoring_model.evaluate --models tuned --split validation --compact --device cuda --adapter .idea-lab-data/m10/adapter-numeric-v2 --output .idea-lab-data/m10/p6-v2-150 --timeout 42 --output-tokens 112
+```
+
+Validation metrics are preliminary. Numeric coverage and within-one use all reference-scored examples, including invalid outputs and abstentions. MAE excludes unpaired values and always publishes its denominator. Citation integrity reports ID admission separately from joint score/confidence/citation validity. Semantically appropriate citations still require people to inspect the cited excerpts. A pass on the preview does not authorize replacing deterministic M9.
+
+| Checkpoint | Valid JSON | Valid contract | Numeric coverage | Within one | Correct abstentions | MAE (matched) | Invalid citation lists | Median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Phase 5, 56 steps | 12/12 | 8/12 | 2/6 | 2/6 | 6/6 | 0.00 (2) | 0/12 | 11.61 s |
+| Phase 6, 75 steps | 12/12 | 11/12 | 6/6 | 5/6 | 5/6 | 0.83 (6) | 0/12 | 11.43 s |
+| Phase 6, 150 steps | 12/12 | 10/12 | 5/6 | 4/6 | 5/6 | 1.20 (5) | 1/12 | 12.94 s |
+
+The 75-step midpoint passed every provisional gate and was selected. It predicted competition 1 and differentiation 4 on cases where those were the candidate references. It scored risk 1 against a reference of 4 and produced one invalid abstention on learning. The full-epoch checkpoint had lower weighted token loss and passed fewer generation gates. The earlier checkpoint's zero error covers two matches only. Each run used a 4,372,840-byte adapter, 112 output tokens and the same pinned sample. [Phase 5 validation](../data/m10/runs/p2000-numeric-v2/validation-v1-56.json) · [Midpoint validation](../data/m10/runs/p2000-numeric-v2/validation-v2-75.json) · [Full-epoch validation](../data/m10/runs/p2000-numeric-v2/validation-v2-150.json)
+
+After selection, the midpoint ran once on the disclosed Phase 5 compact benchmark. It returned 12/12 valid JSON and full-contract outputs, six valid numbers where the Phase 5 checkpoint returned zero, four of six reference scores within one, and all six expected abstentions. Matched MAE was 1.3333 over six cases, with zero invalid citation lists and 15.94 seconds median GPU latency. The old midpoint and 56-step reports remain unchanged. The new model still rated feasibility 3 exactly and assigned low scores on risk and learning where the candidate expected 4 and 5. [Disclosed benchmark](../data/m10/runs/p2000-numeric-v2/disclosed-regression.json)
+
+The real native CUDA M10 endpoint loaded the selected adapter and returned competition **1.0**, confidence **0.48**, and the admitted `ev-1` on validation case `family-cb4b88e86dec-competition`. The measured client time was 22.23 seconds. A competition case without admissible evidence abstained in 9 ms. The real M9 HTTP scoring client accepted and preserved the model and citation identity. M11 accepted that score in a six-slot request and returned insufficient evidence at the one-platform evidence gate. These requests used synthetic cases and zero hosted calls. [M10 and M9 responses](../data/m10/runs/p2000-numeric-v2/http.json) · [M11 compatibility response](../data/m10/runs/p2000-numeric-v2/m11-http.json)
+
+A separate loopback test replaced the synthetic short evidence ID with an M6-shaped ID. The same trained model returned score 1.0 and cited the exact supplied ID in 18.09 seconds. This is one identifier-robustness observation on synthetic evidence. [Identifier probe](../data/m10/runs/p2000-numeric-v2/http-citation-robustness.json)
+
+The controlled retry probe injected malformed JSON on the first completion through the real M10 HTTP application. One corrective retry ran the genuine selected CUDA adapter and returned competition 1.0, confidence 0.48 and `ev-1` in 9.46 seconds. The initial fault was injected, while the corrective generation and output validation were real. [Retry report](../data/m10/runs/p2000-numeric-v2/http-controlled-retry.json)
+
+```powershell
+& .idea-lab-data/p5-venv/Scripts/python.exe -m tests.smoke_m10_retry --adapter .idea-lab-data/m10/adapter-numeric-v2/step-75 --case family-cb4b88e86dec-competition --output .idea-lab-data/m10/retry.json
+```
