@@ -1,5 +1,7 @@
 .git
 .venv
+.venv-ci
+p7-results
 **/__pycache__
 **/node_modules
 **/dist
