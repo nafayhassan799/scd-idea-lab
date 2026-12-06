@@ -26,7 +26,7 @@ docker build --build-arg PYTHON_PACKAGE_INDEX=https://pypi.org/simple -f service
 trivy image --scanners vuln --severity HIGH,CRITICAL --format json --output tools-scan.json idea-lab-tools:local-check
 ```
 
-A completed GitHub PR #26 hosted run built and scanned the image for head `90ec675`: the archived tools scan contained 0 CRITICAL and 54 HIGH findings. The exact final head must be rechecked. The GitHub action archives HIGH and CRITICAL findings; a passed scan job by itself does not mean there are zero HIGH findings. This is a direct GitHub-hosted build, not Jenkins delivery.
+A completed GitHub PR #26 hosted run built and scanned the Debian-based tools image for head `90ec675`: the archived tools scan contained 0 CRITICAL and 54 HIGH findings. A later Ubuntu tools image at PR head `6f7dbe60b8beddf2cf5925efd1a6a1dcadc63dfb` reported 0 HIGH and 0 CRITICAL. These are different images and scans, not proof that individual CVEs were patched; see [the detailed review](tools-vulnerability-review.md). Neither result proves the current deployment or other images are free of vulnerabilities. Both are direct GitHub-hosted builds, not Jenkins delivery.
 
 ## Evaluation worksheets
 

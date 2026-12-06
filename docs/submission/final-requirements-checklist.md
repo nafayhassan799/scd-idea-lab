@@ -59,7 +59,7 @@ Modules M1–M14, interfaces, health/readiness and Kubernetes objects are repres
 
 ## External or shared dependencies
 
-- **Nafay / shared M6:** the read-only 12-search/12-lookup request was run and its export passed hash, revision, schema and pinned-snapshot checks. The other student's paired-model output, full retrieval judgments and decisions on the three contested verdicts and similarity flags remain shared inputs. Further independent evidence is still needed for many claims.
+- **Nafay / shared M6:** the read-only 12-search/12-lookup request was run and its export passed hash, revision, schema and pinned-snapshot checks. Nafay's 60-case CPU paired-model output was received and verified. His full retrieval judgments and joint decisions on the three contested verdicts and similarity flags remain shared inputs. Further independent evidence is still needed for many claims.
 - **Both students:** adjudicate evidence and labels, reconcile verdicts and ideas, review screenshots and report, and sign the contribution table. The assistant must not manufacture these decisions.
 - **Repository administrator:** verify and, if necessary, configure required branch protection and reviewer access; capture proof of actual settings.
 - **Irtaza's authorization:** explicitly select a hosted-model provider and budget before any paid hosted comparison; explicitly authorize any public release of model weights or publication of private review material.

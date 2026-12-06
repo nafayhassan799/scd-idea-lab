@@ -1,6 +1,6 @@
 # Corpus contribution quality and release gate
 
-The current 74-record private working set is **not approved for training**. A completed partial checker verifies syntax, pinned source and M6 export consistency, target citations, family identity and lexical similarities; it does not establish that a claim is true, a source is independent or a rubric label is correct. The 74 examples cover 56 proposed families and contain 11 student-supplied judgments on AI-assisted cases and 63 Codex-drafted labels. All remain unreviewed.
+The current 74-record private working set is **not approved for training**. A completed partial checker verifies syntax, pinned source and M6 export consistency, target citations, family identity and lexical similarities; it does not establish that a claim is true, a source is independent or a rubric label is correct. The 74 examples cover 56 proposed families and contain 11 student-supplied judgments on AI-assisted cases and 63 Codex-drafted labels. The separate 30-case review recorded below does not automatically replace the candidate labels or establish an approved split.
 
 ## Current evidence inventory
 
@@ -20,6 +20,6 @@ The private corpus dataset and per-row flag inventory remain outside Git. The 60
 
 The 0–5 distribution, independence and source quality must be evaluated together. Passing a count, SHA-256 check or automated gate alone is insufficient. Do not start additional fine-tuning until the team has reviewed and accepted the quality and leakage evidence.
 
-A private, unfilled 30-case corpus worksheet was prepared from 30 distinct candidate families. It presents each idea, cited evidence and rubric without displaying AI labels. It is a review aid only: no person has filled it, it is not a final held-out partition, and its mere existence does not count toward the guide's human-check requirement. Decide the final family-disjoint reference split before using any eventual judgments for model evaluation.
+A private 30-case corpus worksheet was prepared from 30 distinct candidate families. It presents each idea, cited evidence and rubric without displaying AI labels. It is a review aid, not a final held-out partition; decide the final family-disjoint reference split before using its separately recorded judgments for model evaluation.
 
 A subsequent file supplied by Irtaza contained AI suggestions for those 30 cases. He stated that he personally reviewed and accepted all 30 scores, confidence values, citations and reasons; the confirmed decisions are recorded privately as AI-assisted reviews. The suggestions were visible before his confirmation, so these are not independently blinded judgments. The comparison identified an AI draft that assumed an undeclared provider; Codex corrected that draft to abstain without changing any student-supplied judgment. The worksheet remains pinned to the earlier immutable version. No final family-disjoint corpus split has been approved, and neither the reviews nor the corrected candidate set have been used for training.
