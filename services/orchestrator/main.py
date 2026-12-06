@@ -39,7 +39,11 @@ from services.orchestrator import challenges as claim_review
 from services.orchestrator.discovery import discover as plan_discovery
 from services.orchestrator.discussion import collect_and_index, discussion_budget
 from services.orchestrator.guidance import recorded_budget
-from services.orchestrator.live import LIVE_BUDGET, LiveServices
+from services.orchestrator.live import (
+    DISCUSSION_COLLECTION_SECONDS,
+    LIVE_BUDGET,
+    LiveServices,
+)
 from services.orchestrator.live import requests as live_requests
 from services.orchestrator.live_discovery import discover as plan_live_discovery
 from services.orchestrator.repository import Claim, GuidanceConflict, PostgresRuns
@@ -86,11 +90,12 @@ async def evaluate_claim(
         if (claim.live.approval == "approve" and live_services.discussion_write_token
                 and await repository.start_discussion(claim)):
             try:
-                outcome = await collect_and_index(
-                    repository, claim, live_client, tools_url=live_services.tools, kb_url=live_services.kb_url,
-                    budget_token=live_services.budget_token, fetch_token=live_services.fetch_token,
-                    write_token=live_services.discussion_write_token,
-                )
+                async with asyncio.timeout(DISCUSSION_COLLECTION_SECONDS):
+                    outcome = await collect_and_index(
+                        repository, claim, live_client, tools_url=live_services.tools, kb_url=live_services.kb_url,
+                        budget_token=live_services.budget_token, fetch_token=live_services.fetch_token,
+                        write_token=live_services.discussion_write_token,
+                    )
                 if outcome is None:
                     raise ValueError("The discussion approval or lease is unavailable.")
                 indexed, usage = outcome

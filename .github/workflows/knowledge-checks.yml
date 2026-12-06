@@ -100,6 +100,7 @@ jobs:
           kubectl create namespace idea-validator
           kubectl label namespace idea-validator pod-security.kubernetes.io/enforce=restricted
           kubectl apply --dry-run=server --validate=strict -k k8s/validation
+          kubectl apply --dry-run=server --validate=strict -f k8s/validation/discussion-policy.yaml
           kubectl apply --dry-run=server --validate=strict -k k8s/model
           kubectl apply --dry-run=server --validate=strict -f k8s/model/hosted-policy.yaml
           kubectl apply --dry-run=server --validate=strict -k k8s/evaluation

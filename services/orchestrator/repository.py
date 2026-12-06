@@ -120,60 +120,6 @@ class PostgresRuns:
         async with self.pool.connection() as connection:
             await connection.execute("SELECT 1 FROM validation_runs LIMIT 1")
 
-    async def stage_discussion_approval(self, owner: UUID, plan: DiscussionPlan) -> bool:
-        """Persist one exact plan for a live run; no M5 budget is granted here."""
-        if plan.scope.kind != "run":
-            raise GuidanceConflict("Discussion approval requires a run scope.")
-        try:
-            run_id = UUID(plan.scope.id)
-        except ValueError as exc:
-            raise GuidanceConflict("Discussion approval requires a valid run ID.") from exc
-        async with self.pool.connection() as connection:
-            run = await (await connection.execute(
-                "SELECT v.status FROM validation_runs v JOIN live_validation l ON l.run_id=v.id "
-                "WHERE v.id=%s AND v.owner_id=%s FOR UPDATE OF v", (run_id, owner),
-            )).fetchone()
-            if run is None:
-                return False
-            if run["status"] != RunStatus.WAITING_APPROVAL:
-                raise GuidanceConflict("The run is not waiting for a discussion approval.")
-            await connection.execute(
-                "INSERT INTO discussion_approvals (run_id,plan,plan_hash) VALUES (%s,%s,%s) "
-                "ON CONFLICT (run_id) DO NOTHING", (run_id, Jsonb(plan.model_dump(mode="json")), plan.fingerprint()),
-            )
-            stored = await (await connection.execute(
-                "SELECT plan_hash FROM discussion_approvals WHERE run_id=%s", (run_id,),
-            )).fetchone()
-            if stored is None or stored["plan_hash"] != plan.fingerprint():
-                raise GuidanceConflict("The pending discussion scope cannot be replaced.")
-        return True
-
-    async def decide_discussion_approval(
-        self, run_id: UUID, owner: UUID, decision: Approval, displayed_hash: str,
-    ) -> bool:
-        """Bind the owner's decision to the exact previously displayed scope."""
-        async with self.pool.connection() as connection:
-            row = await (await connection.execute(
-                "SELECT v.status, d.plan_hash, d.decision FROM validation_runs v "
-                "JOIN discussion_approvals d ON d.run_id=v.id WHERE v.id=%s AND v.owner_id=%s "
-                "FOR UPDATE OF v,d", (run_id, owner),
-            )).fetchone()
-            if row is None:
-                return False
-            if row["plan_hash"] != displayed_hash:
-                raise GuidanceConflict("The discussion scope changed since it was displayed.")
-            if row["decision"] is not None:
-                if row["decision"] == decision:
-                    return True
-                raise GuidanceConflict("The discussion decision has already been recorded.")
-            if row["status"] != RunStatus.WAITING_APPROVAL:
-                raise GuidanceConflict("The run is not waiting for a discussion approval.")
-            await connection.execute(
-                "UPDATE discussion_approvals SET decision=%s, decided_at=now() WHERE run_id=%s",
-                (decision, run_id),
-            )
-        return True
-
     async def approved_discussion_plan(self, claim: Claim) -> DiscussionPlan | None:
         """Read an approved scope only for the worker holding the live run lease."""
         async with self.pool.connection() as connection:
@@ -237,8 +183,9 @@ class PostgresRuns:
         public_search: str | None, budget: GuidedBudget, *, discussion_plan: DiscussionPlan | None = None,
     ) -> Literal[RunStatus.QUEUED, RunStatus.WAITING_APPROVAL]:
         async with self.pool.connection() as connection:
-            return await self.insert_live_run(connection, title, idea, request, scoring, public_search, budget,
-                                              discussion_plan=discussion_plan)
+            return await self.insert_live_run(
+                connection, title, idea, request, scoring, public_search, budget, discussion_plan=discussion_plan,
+            )
 
     async def insert_live_run(
         self, connection: AsyncConnection[DictRow], title: str, idea: str, request: VerdictRequest,

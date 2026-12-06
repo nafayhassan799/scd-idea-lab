@@ -42,6 +42,7 @@ LIVE_BUDGET = GuidedBudget(
     limit=Usage(pages=0, steps=0, tokens=0, cost_cents=0),
     search=Usage(pages=2, steps=1, tokens=0, cost_cents=0),
 )
+DISCUSSION_COLLECTION_SECONDS = 90
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,9 @@ class LiveServices:
 
     @property
     def lease_seconds(self) -> float:
-        return max(300 if self.discussion_policy else 60, self.score_seconds + 45)
+        # Allow the optional M5 search, the M11 call and persistence within one lease.
+        collection = DISCUSSION_COLLECTION_SECONDS if self.discussion_policy is not None else 0
+        return max(60, self.score_seconds + 45) + collection
 
     @classmethod
     def configured(cls) -> LiveServices | None:
@@ -82,10 +85,11 @@ class LiveServices:
             policy = DiscussionPolicy.load(Path(policy_path))
         settings = cls(
             scorer, environ.get("VALIDATION_API_TOKEN", ""), environ.get("TOOLS_API_URL", "http://tools:8000"),
-            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""), score_seconds,
-            environ.get("KB_DISCUSSION_TOKEN", "") if discussion_enabled else "",
-            environ.get("KB_API_URL", "http://kb:8000"),
-            policy,
+            environ.get("TOOLS_BUDGET_TOKEN", ""), environ.get("TOOLS_FETCH_TOKEN", ""),
+            score_seconds=score_seconds,
+            discussion_write_token=environ.get("KB_DISCUSSION_TOKEN", "") if discussion_enabled else "",
+            kb_url=environ.get("KB_API_URL", "http://kb:8000"),
+            discussion_policy=policy,
         )
         if not all(valid_token(token) for token in (settings.score_token, settings.budget_token, settings.fetch_token)):
             raise ValueError("Live validation requires scorer, budget and fetch credentials.")
