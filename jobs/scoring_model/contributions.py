@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import model_validator
 
+from jobs.evaluation.verdict import load_scenarios as load_verdict_assessments
 from jobs.scoring_model.artifacts import sha256
 from jobs.scoring_model.corpus_provenance import (
     CorpusManifest,
@@ -43,6 +44,10 @@ def audit(
     candidates = [row for split in ("train", "validation", "test") for row in load(root / "v1" / f"{split}.jsonl")]
     verdict = scenarios(root / "verdict-families-v1.txt")
     signatures = {item.family: f"{item.audience} {item.feature} {item.extra}" for item in verdict}
+    # Both the verdict-tuning and final-evaluation ideas must remain outside
+    # scoring training, including when their IDs differ from the older seed set.
+    for item in load_verdict_assessments(root.parent / "evaluation" / "verdict-v1.json"):
+        signatures[item.family_id] = f"{item.title} {item.brief}"
     for candidate in candidates:
         idea = candidate.task.idea
         signatures[candidate.family_id] = " ".join((idea.audience, *idea.core_features, *idea.differentiators))

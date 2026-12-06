@@ -4,7 +4,7 @@ For incorporation into the jointly reviewed final PDF, maximum ten pages excludi
 
 ## Knowledge base and retrieval
 
-The controlled collection layer uses the permitted Hacker News, GitHub and npm public-source paths and preserves source URLs and provenance. A replayed corpus import contained 2,180 distinct product cards referenced by 2,491 source records and 2,537 chunks; six additional unreferenced card rows were retained. These are measured counts for the documented snapshot, not present-day web counts. Search combines keyword and vector retrieval, filters and citation identity. A synthetic 20-query gate measured nDCG@5 of 0.90 keyword, 0.99 vector and 0.96 hybrid, with citation integrity 1.00. Independent student-written queries and judgments are pending; the fixture gate is not the required human retrieval study.
+The controlled collection layer uses the permitted Hacker News, GitHub and npm public-source paths and preserves source URLs and provenance. A replayed corpus import contained 2,180 distinct product cards referenced by 2,491 source records and 2,537 chunks; six additional unreferenced card rows were retained. These are measured counts for the documented snapshot, not present-day web counts. Search combines keyword and vector retrieval, filters and citation identity. A synthetic 20-query gate measured nDCG@5 of 0.90 keyword, 0.99 vector and 0.96 hybrid, with citation integrity 1.00. Irtaza's ten queries, mode responses and supplied judgments have been recorded; joint retrieval analysis and verification of both students' independently prepared inputs remain pending. The synthetic fixture gate is not the required human retrieval study.
 
 For issue #18, an explicitly approved browser run collected three GitHub issues and one Hacker News comment relating to the existing Thunderbird Appointment family. The four observations map to one project-affiliated origin; the number of referenced product cards and source records did not increase. M7 retained an insufficient-evidence classification and M11?s fixed cohort failed the independence gate both before and after collection. These are real observations, not independent customer claims.
 
@@ -14,11 +14,13 @@ We trained QLoRA adapters on a 1.5B-parameter Qwen model using versioned synthet
 
 On the disclosed synthetic compact benchmark, the selected adapter produced valid contract output on 12/12 cases; six involved numeric scores, four within one point of the candidate reference, with matched MAE 1.3333 and median GPU latency 15.94 seconds. These are not human agreement measurements and cannot establish general performance. A risk case received a low score when its synthetic candidate reference was 4, illustrating that tuning did not reliably help. A later live browser test using the selected adapter via an authenticated native CUDA bridge produced a feasibility score of 3.0, confidence 0.68, with two citations; the overall verdict remained insufficient evidence. The container CPU path timed out; deterministic scoring remains the default.
 
-| Comparison on human-checked cases | MAE / within 1 | Valid JSON / citations | Latency / cost |
+| Comparison on student-supplied checks | MAE / within 1 | Strict contract / citations | Median latency / external API cost |
 | --- | --- | --- | --- |
-| Base | Pending independent human reference | Pending | Pending |
-| Tuned | Pending independent human reference | Pending | Pending |
+| Base, local 4-bit CUDA | Not measurable / 0 of 48 scored references | 0 of 60 valid; fenced responses failed strict JSON parsing | 8.17 s / $0 |
+| Tuned, local 4-bit CUDA | 0.8333 on 48 pairs / 41 of 48 scored references | 59 of 60 valid; 63 of 63 numeric-output citations matched reference IDs | 6.83 s / $0 |
 | Hosted | Pending provider and budget authorization | Pending | Pending |
+
+The 60 checks are student-supplied, but the source-file preparation method outside the conversation was not independently verified. Twelve test cases were previously observed in the disclosed regression benchmark. Citation-ID matches do not replace a semantic evidence review. Local external API cost is zero; this does not establish hardware, electricity or hosted cost.
 
 ## AgenticOps and evaluation
 
@@ -28,7 +30,7 @@ Trace records carry run, actor, tool/model, version and timing context. Evaluati
 
 Jenkins delivery build 8 at `1adb639` built, scanned and published eight images, checked six rollout identities, refreshed trends and ran an evaluation fixture. Controlled build 9 failed the intended verdict gate and skipped deployment. A separate rollout with a missing image was rolled back and the original digest and readiness verified. Later M10 and discussion images were separately built and manually deployed; the six discussion derivatives were scanned but were not produced by build 8. Do not describe them as Jenkins-built.
 
-The project retains limitations: discussion observations are affiliated rather than independent; the student-supplied scoring references require provenance qualification and verdict reconciliation remains pending; and a budget-authorized hosted comparison is missing. The final joint branch and screenshots require review. The tools-image evidence below describes a separate hosted CI build, not Jenkins delivery. Request/limit figures should be taken only from recorded observations, including `docs/m10-native-resource-evidence.md`, rather than estimated.
+The project retains limitations: discussion observations are affiliated rather than independent; the student-supplied scoring references require provenance qualification and verdict reconciliation remains pending; and a budget-authorized hosted comparison is missing. The shared integration PR has merged, but current-head deployment evidence and screenshots require review. The tools-image evidence below describes a separate hosted CI build, not Jenkins delivery. Request/limit figures should be taken only from recorded observations, including `docs/m10-native-resource-evidence.md`, rather than estimated.
 
 ## Updated tools-image scan evidence
 

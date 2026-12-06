@@ -1,5 +1,7 @@
 # Phase 8 requirements-to-evidence checklist
 
+> Historical snapshot: this file contains earlier PR and evaluation statuses. The maintained post-merge checklist is [final-requirements-checklist.md](final-requirements-checklist.md).
+
 Status as of 2026-12-06. Completed observations identify the exact snapshot; they do not imply that a later integrated branch has been delivered or academically evaluated. Source documents: repository-root `Project.pdf` (sections 1?6) and `Project_Guide.pdf` (sections 1?12), plus both student distribution documents.
 
 | Requirement | Status | Evidence / remaining action |

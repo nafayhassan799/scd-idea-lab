@@ -1,6 +1,6 @@
 # Idea Lab implementation handoff
 
-Read this first at the start of each phase. The current update is under [Phase 5 handoff](#phase-5-handoff). Sections A–K and the earlier phase handoffs preserve the previous work.
+Read this first at the start of each phase. The current status is under [Post-merge submission continuation](#post-merge-submission-continuation) and the [final requirements checklist](docs/submission/final-requirements-checklist.md). Sections A–K and earlier phase handoffs are historical snapshots; their branch heads, pending items and counts may have been superseded.
 
 ## A. Project overview
 
@@ -594,4 +594,16 @@ The private corpus working set was expanded from 49 to 65 examples by individual
 
 Score 5, broad demand/risk/feasibility evidence, label quality review and 85 further examples toward the student's 150 target remain unresolved; no training is authorized on this incomplete set. A separate read-only, 12-query evidence export packet was prepared for the shared M6 operator with revision checks and offline mock tests; it has not been run on the shared instance or sent by the assistant. Review source claims and independence rather than deriving unsupported scores from listings.
 
-The preserved source snapshot was also searched for relevant passages. Twelve additional candidate chunk IDs were selected for bounded read-only M6 lookups in the evidence packet; snapshot membership does not prove index membership. The updated packet checks the exact index and model revision before and after 12 searches plus 12 direct lookups, marks missing chunks explicitly, and passed four offline tests. No live lookups have been run and repeated chunks from one source must not be treated as independent origins.
+The preserved source snapshot was also searched for relevant passages. Twelve additional candidate chunk IDs were selected for bounded read-only M6 lookups in the evidence packet; snapshot membership does not prove index membership. The updated packet checks the exact index and model revision before and after 12 searches plus 12 direct lookups, marks missing chunks explicitly, and passed four offline tests. At that point no live lookups had been run; the later supplied export is recorded below. Repeated chunks from one source must not be treated as independent origins.
+
+## Post-merge submission continuation
+
+PR #23 merged at `34ae515` and PR #26 merged at `07ff5fe`. The PR #26 head had 24 successful GitHub check runs and a separate cancelled SonarCloud analysis. A separate `feat/irtaza-post-merge-final` checkout was created from `origin/main` at `07ff5fe` and merged the sanitized audit branch without modifying main or private evaluation files. The existing 60 student-supplied checks, local base/tuned results, historical Jenkins and Kubernetes observations were reused without rerunning those demonstrations. The GitHub branch-protection endpoint returned 404 and the branch-rules endpoint returned an empty list; actual protection is not established by those responses.
+
+The contribution audit now reserves every family in the separate 18-case verdict tuning/final dataset in addition to the original six reserved families. Regression tests cover both verdict partitions. This addresses exact family leakage but semantic screening remains an imperfect aid and the existing flags still need student adjudication.
+
+Nafay subsequently supplied `m6-quality-evidence.json`, SHA-256 `abc246131f1abeb0dfe8b407028ef45bc221f0671b3f673a7cc76e4dcdd0388a`. Its 12 hybrid responses and 12 requested evidence lookups match the agreed M6 index/model revisions; 101 unique items all matched the preserved source snapshot. This verifies file consistency, not correctness of source claims or source independence. Multiple chunks from Keyfern were conservatively retained as one creator origin.
+
+The private corpus working set is now 70 unreviewed examples across 53 families: 11 student judgments on AI-assisted cases and 59 individually Codex-drafted labels. Five scoped examples were added and one prior AI risk judgment was strengthened from the new export. The quality inventory found 50 evidence IDs, 48 claimed origin identifiers, 68 single-origin examples and 24 examples with undated source evidence; 12 negative-differentiation cases need clone/negative-control review. The distribution still lacks score 5. Partial schema, exact snapshot/M6 provenance and family checks passed; the set is incomplete and must not be used for training. The held-out scoring and verdict records were not changed.
+
+The post-merge authoritative [submission checklist](docs/submission/final-requirements-checklist.md) maps the original PDFs and both distribution documents to evidence and shared dependencies. The [corpus quality plan](docs/submission/corpus-quality-plan.md) records source limitations and pre-training gates. The report's local model comparison, image-scan distinction and current evidence gaps were updated. Hosted comparison still requires an explicitly authorized provider and budget; the other student's paired output, joint verdict adjudications, quality review, final screenshots, signatures and PDF remain pending.

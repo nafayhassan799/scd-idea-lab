@@ -149,3 +149,42 @@ class CorpusContributionProvenanceTests(TestCase):
         row["target"]["model"] = "student-rubric-label"
         with self.assertRaises(ValidationError):
             Contribution.model_validate(row)
+
+    def test_verdict_tuning_and_final_families_cannot_enter_training(self):
+        from jobs.evaluation.verdict import load_scenarios
+
+        cases = load_scenarios()
+        for partition in ("tuning", "final"):
+            family = next(case.family_id for case in cases if case.partition == partition)
+            row = candidate().model_dump(mode="json")
+            row.update(example_id=f"{family}-probe", family_id=family,
+                       dataset_version="m10-student-contributions-v1", split="train",
+                       label_provenance="student_authored", author="Irtaza Abid")
+            row["task"]["idea_id"] = family
+            row["task"]["idea"]["idea_id"] = family
+            row["target"]["model"] = "student-rubric-label"
+            path = Path(self.temp.name) / f"{partition}.jsonl"
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.subTest(partition=partition), self.assertRaisesRegex(ValueError, "overlaps a pinned partition"):
+                audit({"Irtaza Abid": path}, allow_partial=True)
+
+    def test_renamed_verdict_scenario_is_flagged_for_similarity(self):
+        from jobs.evaluation.verdict import load_scenarios
+
+        case = next(item for item in load_scenarios() if item.partition == "final")
+        family = "family-renamed-verdict-test"
+        row = candidate().model_dump(mode="json")
+        row.update(example_id=f"{family}-probe", family_id=family,
+                   dataset_version="m10-student-contributions-v1", split="train",
+                   label_provenance="student_authored", author="Irtaza Abid")
+        row["task"]["idea_id"] = family
+        idea = row["task"]["idea"]
+        idea["idea_id"] = family
+        idea["audience"] = case.title
+        idea["core_features"] = [case.brief]
+        idea["differentiators"] = []
+        row["target"]["model"] = "student-rubric-label"
+        path = Path(self.temp.name) / "renamed-verdict.jsonl"
+        path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Near duplicate idea families"):
+            audit({"Irtaza Abid": path}, allow_partial=True)
