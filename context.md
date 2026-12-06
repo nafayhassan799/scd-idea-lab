@@ -544,8 +544,9 @@ The first contribution remains a private draft awaiting evidence verification an
 ## Contribution progress counter
 
 - Target: 150 attributed student scoring contributions.
-- Student judgments supplied: 1; that contribution is still awaiting complete M6 citation verification and import validation.
-- Accepted by the structured contribution checker: 0 of 150.
-- Next batch: contributions 2-11 prepared as AI-proposed, unscored cases for student judgment. Ten citations were checked against previously supplied M6 responses and a pinned source snapshot; no fresh live-index verification is claimed.
-- Scores received for the new batch: 0 of 10. Private profiles, evidence manifests, drafts and judgments remain outside Git.
+- Student judgments supplied: 11; the first is awaiting a full M6 citation, while the next ten are awaiting complete structured-record validation.
+- Accepted by the structured contribution checker: 0 of 150. Human judgments were schema-checked separately; full records need an explicitly confirmed reusable scenario profile.
+- Contributions 2-11: ten student judgments recorded for AI-proposed ideas, with each cited source checked against previously supplied M6 responses and the pinned source snapshot.
+- Contributions 12-21: a new unscored batch of ten AI-proposed cases is ready, with stronger directly relevant source passages and duplicate checks against existing work.
+- Fresh live M6 access was unavailable; the batches use saved, revision-pinned M6 responses. Private profiles, evidence manifests, drafts and judgments remain outside Git.
 - Provenance distinguishes independently student-authored records from AI-assisted ideas or evidence selection followed by an actual student judgment.
