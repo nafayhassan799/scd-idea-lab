@@ -4,8 +4,9 @@ COPY services/verdict/requirements.txt ./services/verdict/requirements.txt
 COPY services/scouts/requirements.txt ./services/scouts/requirements.txt
 COPY services/scoring_model/requirements.txt ./services/scoring_model/requirements.txt
 RUN python -m venv /opt/m10 \
-    && /opt/m10/bin/pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu \
+    && /opt/m10/bin/pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu \
     && /opt/m10/bin/pip install --no-cache-dir -r services/scouts/requirements.txt -r services/scoring_model/requirements.txt \
+    && /opt/m10/bin/pip install --no-cache-dir setuptools==84.2.1 wheel==0.48.0 \
     && /opt/m10/bin/pip check
 
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391

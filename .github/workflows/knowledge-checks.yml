@@ -40,7 +40,7 @@ jobs:
       - name: Smoke-test packaged model runtime
         if: matrix.service == 'model'
         run: |
-          docker run --rm --entrypoint python scd-model:${{ github.sha }} -c 'import torch, transformers; from services.scoring_model import main; assert torch.tensor([1, 2]).sum().item() == 3'
+          docker run --rm -i --entrypoint python scd-model:${{ github.sha }} - < tests/smoke_m10_runtime.py
       - uses: ./.github/actions/image-scan
         with:
           image: scd-${{ matrix.service }}:${{ github.sha }}
