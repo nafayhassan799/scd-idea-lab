@@ -538,3 +538,5 @@ Irtaza supplied decisions for cases 1-2 in conversation and cases 3-30 in a loca
 ## Irtaza verdict review submission
 
 Irtaza provided the t01 verdict in the conversation and submitted a local file containing t02-t06 and f01-f12. Codex checked the assigned case IDs, allowed verdict labels and supporting evidence IDs, preserved the earlier t01 answer, and transcribed the remaining 17 decisions to private local files with source checksum. The origin of assistance used to prepare the submitted file outside this conversation is not independently verified. Irtaza?s 18 individual decisions are recorded; Nafay?s judgments, joint reconciliation, reference dataset and before/after confusion matrices remain pending. Irtaza?s 150 original scoring-example contributions are next; actual evidence and author judgments must be supplied, and synthetic examples alone must not be represented as fulfilling the guide?s corpus-derived requirement.
+
+The first contribution remains a private draft awaiting evidence verification and structured validation; corpus-derived and synthetic provenance are handled separately.

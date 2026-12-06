@@ -29,3 +29,7 @@ At source head `a5fa98fddcf0462bf5d157b7367b3b530545101a`, the tools runtime use
 ### Newer PR #26 head
 
 PR #26 advanced to `6f7dbe60b8beddf2cf5925efd1a6a1dcadc63dfb` with M10 runtime dependency and offline-adapter smoke-test changes. Its newly built tools-image scan in GitHub run `47631016553` again reports zero HIGH and zero CRITICAL entries. The archived report SHA-256 is `97663a8c605103cf0b53818e6c21ff8e28be8423180a2f3f1d65dd78d22fabee` and image ID is `sha256:b2f19693e71566a6768f8060e70a18f7c1a3134b0a2b179b7c2d66a05ef9fad7`. This is a scan of the tools image, not the model image. At the time checked the model-image and browser/Postgres jobs were still running, SonarCloud was cancelled, and review remained required. No merge or new Jenkins delivery was performed.
+
+## Real-corpus contribution preparation
+
+Corpus-derived contribution validation requires a pinned snapshot and trusted, exact-revision M6 evidence manifest. The initial contribution remains private and unvalidated. Existing synthetic candidates have not been relabelled as real.
