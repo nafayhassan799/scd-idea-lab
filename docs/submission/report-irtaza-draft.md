@@ -18,7 +18,11 @@ On the disclosed synthetic compact benchmark, the selected adapter produced vali
 | --- | --- | --- | --- |
 | Base, local 4-bit CUDA | Not measurable / 0 of 48 scored references | 0 of 60 valid; fenced responses failed strict JSON parsing | 8.17 s / $0 |
 | Tuned, local 4-bit CUDA | 0.8333 on 48 pairs / 41 of 48 scored references | 59 of 60 valid; 63 of 63 numeric-output citations matched reference IDs | 6.83 s / $0 |
+| Base, Nafay's CPU float16 run | Not measurable / 0 of 48 scored references | 0 of 60 valid | 42.87 s / $0 |
+| Tuned, Nafay's CPU float16 run | 0.9792 on 48 pairs / 37 of 48 scored references | 56 of 60 valid; 64 of 64 numeric-output citations matched reference IDs | 40.71 s / $0 |
 | Hosted | Pending provider and budget authorization | Pending | Pending |
+
+The CPU results come from Nafay's supplied per-case artifacts, whose references, raw predictions and aggregate metrics were revalidated locally; the CPU execution was not repeated here. Both runs used the same synthetic cases, prompt, context and output-token limit. CPU float16 used a 60-second timeout, while CUDA NF4 used 45 seconds. Twelve cases had been exposed in earlier regression; review preparation is not independently verified. Matching citation IDs does not prove semantic support. Irtaza separately confirmed 30 corpus-case reviews after seeing AI suggestions; these are AI-assisted rather than independently blinded, and an approved family-disjoint corpus evaluation split remains pending.
 
 The 60 checks are student-supplied, but the source-file preparation method outside the conversation was not independently verified. Twelve test cases were previously observed in the disclosed regression benchmark. Citation-ID matches do not replace a semantic evidence review. Local external API cost is zero; this does not establish hardware, electricity or hosted cost.
 

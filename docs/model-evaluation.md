@@ -83,3 +83,16 @@ The controlled retry probe injected malformed JSON on the first completion throu
 ```powershell
 & .idea-lab-data/p5-venv/Scripts/python.exe -m tests.smoke_m10_retry --adapter .idea-lab-data/m10/adapter-numeric-v2/step-75 --case family-cb4b88e86dec-competition --output .idea-lab-data/m10/retry.json
 ```
+
+## CPU replication supplied by Nafay
+
+Nafay supplied paired base and tuned per-case outputs for the same 60 synthetic student-supplied references used in the subsequent controlled CUDA comparison. The ZIP SHA-256 is `946687f6fc3b15dcd9a1451561c13da7c186fbf3fd8db135278b14e6e136a24e`; the reference SHA-256 is `bbb14a482d7699e2fd45e42b3fc52ef3142adf52bf2785ad650a478b5913029f`. Raw outputs, case order, reference labels, contract parsing, citation ID admissibility, aggregate metrics and dimension metrics were rechecked locally. The adapter manifest identifies the selected weights SHA-256 `63f44df27a93e5dcb1f4bae21ebf1f9f2a67fb361fbeced83db65ecd7dcf5c21`. The CPU execution itself was not independently rerun.
+
+| Run | Contract valid | Numeric MAE (pairs) | Within one (48 numeric references) | Correct abstentions (12) | Median latency |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU base | 0/60 | unavailable (0) | 0/48 | 0/12 | 42.87 s |
+| CPU tuned | 56/60 | 0.9792 (48) | 37/48 | 8/12 | 40.71 s |
+| CUDA base | 0/60 | unavailable (0) | 0/48 | 0/12 | 8.17 s |
+| CUDA tuned | 59/60 | 0.8333 (48) | 41/48 | 11/12 | 6.83 s |
+
+CPU used float16 and a 60-second timeout; CUDA used 4-bit NF4 and 45 seconds. Both used prompt `m10-structured-rubric-v2`, a 1,536-token context, 160 output tokens and the same case order. These measurements are not an isolated device-speed comparison. The synthetic held-out cases include 12 previously disclosed in regression; the preparation of student-supplied references was not independently verified. Citation-ID agreement does not establish that cited text semantically supports a score. Private source files remain outside the repository. Hosted comparison remains pending provider and budget authorization.
