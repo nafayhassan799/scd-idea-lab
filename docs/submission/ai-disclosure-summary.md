@@ -1,0 +1,13 @@
+# AI-use disclosure for the Idea Lab report
+
+This is a concise disclosure for student review; the detailed chronological record is in [the AI-usage log](../ai-usage.md). The students must verify the final contribution table and sign it themselves.
+
+| Use | What the tool did | Human input and limits |
+| --- | --- | --- |
+| Codex for implementation and review | Assisted with source changes, tests, PR reviews, infrastructure work, evidence checks and documentation. The log distinguishes automated reviews and historical deployment runs. | Irtaza authorized the recorded GitHub review actions. Tests and CI support the specific documented changes; they do not establish all current deployment or academic requirements. |
+| Codex for candidate labels | Drafted corpus-linked hypothetical scenarios and scoring labels against versioned rubrics. An older template-generated draft was preserved as superseded; the current 74-row private set and six recovered-index drafts remain incomplete and are not training-approved. | AI labels are recorded as AI-generated rather than human-authored. Source or schema checks do not prove semantic correctness, independent demand or lack of leakage. The six recovered-index examples have not been verified on the separate shared M6 revision. |
+| AI suggestions for student reviews | Proposed snippet-based retrieval grades and comparisons for corpus-scoring cases. | Irtaza confirmed the accepted retrieval grades and 30 corpus decisions after seeing suggestions. They are AI-assisted, not independently blinded judgments. The preparation of other student-supplied reference files outside this conversation was not independently verified. |
+| Local QLoRA and Groq evaluation | Qwen2.5-1.5B was fine-tuned on synthetic candidates; base and tuned local models and Groq Qwen 3.8 27B were measured on 60 synthetic student-supplied checks. | The 60 cases do not establish the required corpus-derived dataset. Twelve were previously disclosed in regression, and M5 privacy filtering changed hosted inputs. The Groq $0 accounting relies on the user's Free-plan confirmation, not an independently checked provider bill. |
+| Codex for report and evidence | Drafted and updated the provisional report, checklists, captions and a partial appendix from genuine screenshots and recorded results. | The students must check accuracy, complete missing joint evaluations and screenshots, and approve the report. An unresolved requirement is not presented as complete. |
+
+Do not upload credentials, private student profiles, raw personal data or case-level private evaluations to the public repository. Record any additional AI use and any changes made after this summary.

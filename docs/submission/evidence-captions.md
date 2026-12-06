@@ -1,6 +1,6 @@
 # Screenshot and evidence capture index
 
-No screenshots are claimed here unless a file is linked. Capture from the preserved original system or GitHub, remove secrets and personal information, and record timestamp, commit and run identity. Keep screenshots outside the ten-page report limit.
+Five genuine GitHub screenshots were captured on 2026-12-06 in the local partial appendix: merged PR #26, its cancelled Sonar analysis, a successful PR workflow, the intentional failed Actions job and PR #24 after conflict resolution. A local manifest records file hashes and source URLs. Other screenshots remain outstanding. Capture from the preserved original system or GitHub, remove secrets and personal information, and record timestamp, commit and run identity. Keep screenshots outside the ten-page report limit.
 
 | Required capture and one-line caption | Status / source to capture |
 | --- | --- |
@@ -15,6 +15,4 @@ No screenshots are claimed here unless a file is linked. Capture from the preser
 | Retrieval and model comparison | Capture actual retrieval and the completed 60-case synthetic base/tuned/hosted comparison in `docs/model-evaluation.md`. Irtaza-only pooled retrieval metrics are preliminary and AI-assisted; the joint study remains pending. Hosted and local inputs differ because M5 filters some fields; Free-plan status was confirmed by Irtaza. |
 | Discussion approval and affiliation | Browser run `1800617426b844ab81d5188f00584e06`; screenshot pending, see `docs/discussion-evidence/README.md`. |
 
-No screenshots were invented or recreated for this index.
-
-The in-app browser host was unavailable during the post-merge check, so no screenshot files were produced by that attempt. [GitHub evidence links](github-evidence.md) identify the actual records to capture; links and API summaries are not substitutes for the required screenshots.
+No screenshots were invented or recreated for this index. The branch-settings page returned 404 to the current account and does not prove that protection is enabled or disabled. The conflict-exercise screenshot shows the resolved PR, not an active conflict. [GitHub evidence links](github-evidence.md) identify further actual records to capture.
