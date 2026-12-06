@@ -57,7 +57,7 @@ class ScoringExample(Contract):
     dataset_version: str
     split: Split
     label_provenance: str
-    evidence_provenance: Literal["synthetic_scenario"] = "synthetic_scenario"
+    evidence_provenance: Literal["synthetic_scenario", "corpus_snapshot"] = "synthetic_scenario"
     review_status: Literal["unreviewed"] = "unreviewed"
     task: RubricTask
     target: BackendDecision
@@ -81,6 +81,12 @@ class ScoringExample(Contract):
 class Example(ScoringExample):
     dataset_version: Literal["m10-candidates-v1"] = VERSION
     label_provenance: Literal["codex_assisted_rubric_candidate"] = "codex_assisted_rubric_candidate"
+
+    @model_validator(mode="after")
+    def candidate_evidence_is_synthetic(self) -> Self:
+        if self.evidence_provenance != "synthetic_scenario":
+            raise ValueError("The existing candidate dataset must retain synthetic evidence provenance.")
+        return self
 
 
 def scenarios(path: Path) -> list[Scenario]:
