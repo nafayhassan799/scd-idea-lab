@@ -540,3 +540,12 @@ Irtaza supplied decisions for cases 1-2 in conversation and cases 3-30 in a loca
 Irtaza provided the t01 verdict in the conversation and submitted a local file containing t02-t06 and f01-f12. Codex checked the assigned case IDs, allowed verdict labels and supporting evidence IDs, preserved the earlier t01 answer, and transcribed the remaining 17 decisions to private local files with source checksum. The origin of assistance used to prepare the submitted file outside this conversation is not independently verified. Irtaza?s 18 individual decisions are recorded; Nafay?s judgments, joint reconciliation, reference dataset and before/after confusion matrices remain pending. Irtaza?s 150 original scoring-example contributions are next; actual evidence and author judgments must be supplied, and synthetic examples alone must not be represented as fulfilling the guide?s corpus-derived requirement.
 
 The first contribution remains a private draft awaiting evidence verification and structured validation; corpus-derived and synthetic provenance are handled separately.
+
+## Contribution progress counter
+
+- Target: 150 attributed student scoring contributions.
+- Student judgments supplied: 1; that contribution is still awaiting complete M6 citation verification and import validation.
+- Accepted by the structured contribution checker: 0 of 150.
+- Next batch: contributions 2-11 prepared as AI-proposed, unscored cases for student judgment. Ten citations were checked against previously supplied M6 responses and a pinned source snapshot; no fresh live-index verification is claimed.
+- Scores received for the new batch: 0 of 10. Private profiles, evidence manifests, drafts and judgments remain outside Git.
+- Provenance distinguishes independently student-authored records from AI-assisted ideas or evidence selection followed by an actual student judgment.

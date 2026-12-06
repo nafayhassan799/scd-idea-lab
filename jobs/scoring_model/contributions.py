@@ -1,4 +1,4 @@
-"""Check independently authored M10 examples against each other and the pinned families."""
+"""Check attributed M10 contributions against each other and the pinned families."""
 
 import argparse
 import json
@@ -23,7 +23,7 @@ from jobs.scoring_model.dataset import (
 class Contribution(ScoringExample):
     dataset_version: Literal["m10-student-contributions-v1"] = "m10-student-contributions-v1"
     split: Literal["train"] = "train"
-    label_provenance: Literal["student_authored"] = "student_authored"
+    label_provenance: Literal["student_authored", "ai_assisted_student_judgment"] = "student_authored"
     author: Literal["Irtaza Abid", "Nafay Hassan"]
 
 
@@ -82,6 +82,7 @@ def audit(
             "examples": len(rows), "sha256": sha256(path), "review_status": "unreviewed",
             "complete": len(rows) == 150,
             "corpus_examples": sum(row.evidence_provenance == "corpus_snapshot" for row in rows),
+            "ai_assisted_examples": sum(row.label_provenance == "ai_assisted_student_judgment" for row in rows),
         }
         if any(row.evidence_provenance == "corpus_snapshot" for row in rows):
             assert manifest is not None and corpus_manifest is not None and snapshot_sha256 is not None

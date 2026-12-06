@@ -42,3 +42,5 @@ python -m jobs.scoring_model.contributions --irtaza <student-jsonl> --corpus-sna
 The complete student file is still subject to the 150-example, partition-separation and duplicate checks. The separately prepared first contribution is a draft until the student provides their score, confidence and reason and the M6 evidence item is retrieved. Do not invent a card ID, independent origin, estimate or judgment.
 
 To check work in progress, add `--allow-partial` for 1-149 entries. The receipt explicitly reports `complete: false`; omitting that flag still requires exactly 150. The same evidence, provenance, partition and similarity checks apply to partial submissions.
+
+When an assistant proposes an idea or helps select evidence but the student supplies the score and reason, use `label_provenance: "ai_assisted_student_judgment"`; do not call it independently student-authored. The receipt counts these records separately. `student_authored` remains available for contributions independently authored and judged by the student. Both remain unreviewed until actual review.

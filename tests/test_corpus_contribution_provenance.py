@@ -99,7 +99,8 @@ class CorpusContributionProvenanceTests(TestCase):
             row.update(
                 example_id=f"{family}-demand_pain", family_id=family,
                 dataset_version="m10-student-contributions-v1", split="train",
-                label_provenance="student_authored", evidence_provenance="corpus_snapshot", author="Irtaza Abid",
+                label_provenance="ai_assisted_student_judgment", evidence_provenance="corpus_snapshot",
+                author="Irtaza Abid",
             )
             row["task"]["idea_id"] = family
             row["task"]["idea"]["idea_id"] = family
@@ -133,5 +134,6 @@ class CorpusContributionProvenanceTests(TestCase):
             self.assertEqual(partial["examples"], 1)
             self.assertFalse(partial["complete"])
         self.assertEqual(receipt["corpus_examples"], 150)
+        self.assertEqual(receipt["ai_assisted_examples"], 150)
         self.assertEqual(receipt["corpus_index_revision"], REVISION)
         self.assertEqual(receipt["corpus_snapshot_sha256"], self.digest)
