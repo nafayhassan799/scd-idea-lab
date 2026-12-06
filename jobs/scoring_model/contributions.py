@@ -96,6 +96,7 @@ def audit(
         receipt[author] = {
             "examples": len(rows), "sha256": sha256(path), "review_status": "unreviewed",
             "complete": len(rows) == 150,
+            "completion_scope": "record_count_only", "quality_approved": False,
             "corpus_examples": sum(row.evidence_provenance == "corpus_snapshot" for row in rows),
             "ai_assisted_examples": sum(row.label_provenance == "ai_assisted_student_judgment" for row in rows),
             "ai_generated_examples": sum(row.label_provenance == "ai_generated" for row in rows),
@@ -119,7 +120,7 @@ def main() -> None:
     parser.add_argument("--allow-partial", action="store_true", help="Validate 1-149 entries as incomplete progress.")
     args = parser.parse_args()
     if args.irtaza is None and args.nafay is None:
-        parser.error("Supply at least one independently authored JSONL file.")
+        parser.error("Supply at least one attributed contribution JSONL file.")
     print(json.dumps(audit(
         {"Irtaza Abid": args.irtaza, "Nafay Hassan": args.nafay}, corpus_snapshot=args.corpus_snapshot,
         snapshot_sha256=args.snapshot_sha256, corpus_manifest=args.corpus_manifest, allow_partial=args.allow_partial,

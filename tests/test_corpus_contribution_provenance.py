@@ -124,6 +124,8 @@ class CorpusContributionProvenanceTests(TestCase):
                 corpus_manifest=manifest,
             )["Irtaza Abid"]
             self.assertTrue(receipt["complete"])
+            self.assertEqual(receipt["completion_scope"], "record_count_only")
+            self.assertFalse(receipt["quality_approved"])
             path.write_text(entries[0] + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "must contribute 150"):
                 audit({"Irtaza Abid": path})
