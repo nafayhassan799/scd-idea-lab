@@ -21,3 +21,15 @@ Status as of 2026-12-06. Completed observations identify the exact snapshot; the
 | Report <=10 pages excluding screenshots; architecture, worked verdict, matrices, limits | Draft pending | `report-irtaza-draft.md` supplies Irtaza?s sections. Nafay assembles final PDF with both students, actual labels and screenshots. |
 | Screenshots, 3 decision records, AI log, signed contribution table | Partial | `evidence-captions.md`, `docs/decisions/`, `docs/ai-usage.md`; actual screenshots and signatures need collection and review. |
 | Model artifact handoff | Partial | `model-handoff.md`: preserve selected adapter and verified manifests; choose permitted storage and verify access/checksums before handoff. No weights committed or uploaded by this packet. |
+
+## Update: current PR #26 scan and review
+
+At source head `a5fa98fddcf0462bf5d157b7367b3b530545101a`, the tools runtime uses Ubuntu 24.04 and its GitHub Actions Trivy artifact reported zero HIGH and zero CRITICAL entries. This replaces the earlier Debian tools-image snapshot for the current PR head; it is not a new Jenkins delivery or proof about other images. The full review of the earlier 54 package findings is in [tools-vulnerability-review.md](tools-vulnerability-review.md). PR #26 is open against `main`, mergeable, review required, with 24 successful checks and a cancelled SonarCloud analysis as checked on 2026-12-06. No merge was performed. Human evaluation and final report requirements above remain pending.
+
+### Newer PR #26 head
+
+PR #26 advanced to `6f7dbe60b8beddf2cf5925efd1a6a1dcadc63dfb` with M10 runtime dependency and offline-adapter smoke-test changes. Its newly built tools-image scan in GitHub run `47631016553` again reports zero HIGH and zero CRITICAL entries. The archived report SHA-256 is `97663a8c605103cf0b53818e6c21ff8e28be8423180a2f3f1d65dd78d22fabee` and image ID is `sha256:b2f19693e71566a6768f8060e70a18f7c1a3134b0a2b179b7c2d66a05ef9fad7`. This is a scan of the tools image, not the model image. At the time checked the model-image and browser/Postgres jobs were still running, SonarCloud was cancelled, and review remained required. No merge or new Jenkins delivery was performed.
+
+## Real-corpus contribution preparation
+
+Corpus-derived contribution validation requires a pinned snapshot and trusted, exact-revision M6 evidence manifest. The initial contribution remains private and unvalidated. Existing synthetic candidates have not been relabelled as real.
