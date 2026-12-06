@@ -1,5 +1,13 @@
 // Delivery is restricted to the trusted agent and the isolated Phase 7 cluster.
 def images = [
+    [name: 'profiles', file: 'services/profiles/Dockerfile', target: ''],
+    [name: 'verdict', file: 'services/verdict/Dockerfile', target: ''],
+    [name: 'critic', file: 'services/critic/Dockerfile', target: ''],
+    [name: 'ideation', file: 'services/ideation/Dockerfile', target: ''],
+    [name: 'agentops', file: 'services/agentops/Dockerfile', target: ''],
+    [name: 'orchestrator', file: 'services/orchestrator/Dockerfile', target: ''],
+    [name: 'gateway', file: 'services/gateway/Dockerfile', target: ''],
+    [name: 'ui', file: 'services/ui/Dockerfile', target: ''],
     [name: 'tools', file: 'services/tools/Dockerfile', target: ''],
     [name: 'scouts', file: 'services/scouts/Dockerfile', target: ''],
     [name: 'kb', file: 'services/kb/Dockerfile', target: 'kb'],
@@ -11,7 +19,10 @@ def images = [
 ]
 pipeline {
     agent { label 'idea-lab-evaluation' }
-    parameters { booleanParam(name: 'INJECT_FAILURE', defaultValue: false, description: 'Alter a disposable verdict fixture to demonstrate the quality gate.') }
+    parameters {
+        booleanParam(name: 'INJECT_FAILURE', defaultValue: false, description: 'Alter a disposable verdict fixture to demonstrate the quality gate.')
+        booleanParam(name: 'DEPLOY_MODEL', defaultValue: false, description: 'Roll out M10 when the verified model artifact is already mounted.')
+    }
     options { timestamps(); timeout(time: 120, unit: 'MINUTES'); disableConcurrentBuilds(); skipDefaultCheckout() }
     environment { KB_MODEL_DIR = '/opt/idea-lab-model'; TOKENIZERS_PARALLELISM = 'false' }
     stages {
@@ -19,6 +30,10 @@ pipeline {
             steps {
                 script {
                     env.RESULTS_READY = 'false'
+                    def rolloutOrder = ['tools', 'scouts', 'kb', 'trends', 'validation', 'model',
+                                        'profiles', 'verdict', 'critic', 'ideation', 'agentops', 'orchestrator', 'gateway', 'ui']
+                    env.DELIVERY_WORKLOADS = rolloutOrder.findAll { it != 'model' || params.DEPLOY_MODEL }
+                        .collect { it == 'tools' ? 'statefulset/tools' : "deployment/${it}" }.join(' ')
                     env.RESULTS_DIR = "p7-results/${env.JOB_NAME.replaceAll('[^A-Za-z0-9_.-]', '_')}/${env.BUILD_NUMBER}"
                     dir(env.RESULTS_DIR) { deleteDir() }
                     sh 'mkdir -p "$RESULTS_DIR"'
@@ -49,6 +64,7 @@ pipeline {
                     git --version
                     docker version
                     kubectl --context idea-lab-p7 get namespace idea-validator
+                    : "${SCD_TEST_BASE_URL:?Configure the isolated test ingress URL on the Jenkins agent}"
                     test -r "$KB_MODEL_DIR/tokenizer.json"
                     df -h .
                     python3 -m venv .venv-ci
@@ -62,7 +78,8 @@ pipeline {
         }
         stage('Tests and quality gates') {
             steps {
-                sh '''set -eu
+                sh '''set +x
+                    set -eu
                     .venv-ci/bin/python -m unittest discover -s tests -v
                     mkdir -p ${RESULTS_DIR}/fixture
                     docker run -d --name "idea-lab-p7-delivery-db-${BUILD_NUMBER}" --network idea-lab-p7 --memory 512m \
@@ -92,8 +109,12 @@ pipeline {
                         withEnv(["IMAGE_NAME=${image.name}", "IMAGE_FILE=${image.file}", "IMAGE_TARGET=${image.target}"]) {
                             sh '''set -eu
                                 tag="localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT"
-                                if [ -n "${IMAGE_TARGET:-}" ]; then docker build -f "$IMAGE_FILE" --target "$IMAGE_TARGET" -t "$tag" .; else docker build -f "$IMAGE_FILE" -t "$tag" .; fi
-                                test "$(docker image inspect --format '{{.Config.User}}' "$tag")" = 10001
+                                set -- -f "$IMAGE_FILE" --label "org.opencontainers.image.revision=$GIT_COMMIT" -t "$tag"
+                                if [ -n "${IMAGE_TARGET:-}" ]; then set -- "$@" --target "$IMAGE_TARGET"; fi
+                                docker build "$@" .
+                                expected_user=10001
+                                [ "$IMAGE_NAME" != ui ] || expected_user=101
+                                test "$(docker image inspect --format '{{.Config.User}}' "$tag")" = "$expected_user"
                             '''
                         }
                     }
@@ -109,7 +130,7 @@ pipeline {
                                 docker run --rm --memory 768m -v /var/run/docker.sock:/var/run/docker.sock \
                                   -v idea-lab-p7-trivy-cache-v2:/root/.cache/ \
                                   aquasec/trivy@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
-                                  image --no-progress --scanners vuln --severity CRITICAL --exit-code 1 --format json \
+                                  image --no-progress --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json \
                                   "localhost:15000/idea-lab/$IMAGE_NAME:$GIT_COMMIT" > "${RESULTS_DIR}/trivy-$IMAGE_NAME.json"
                             '''
                         }
@@ -137,9 +158,9 @@ pipeline {
             steps {
                 // Fail before changing anything unless all integration workloads exist.
                 sh '''set -eu
-                    for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do kubectl --context idea-lab-p7 -n idea-validator get "$workload" >/dev/null; done
+                    for workload in $DELIVERY_WORKLOADS; do kubectl --context idea-lab-p7 -n idea-validator get "$workload" >/dev/null; done
                     : > ${RESULTS_DIR}/changed-deployments.txt
-                    for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do
+                    for workload in $DELIVERY_WORKLOADS; do
                         name=${workload#*/}
                         ref=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-$name.txt")
                         kubectl --context idea-lab-p7 -n idea-validator get "$workload" -o json > "${RESULTS_DIR}/before-$name.json"
@@ -154,7 +175,7 @@ pipeline {
         stage('Rollout and smoke') {
             steps {
                 sh '''set -eu
-                    for workload in statefulset/tools deployment/scouts deployment/kb deployment/trends deployment/validation deployment/model; do
+                    for workload in $DELIVERY_WORKLOADS; do
                         name=${workload#*/}
                         if [ "$name" = trends ]; then
                             # M7 readiness depends on a revision-matched refresh, but its
@@ -183,6 +204,7 @@ pipeline {
                         ref=$(sed 's|^localhost:15000/|registry:5000/|' "${RESULTS_DIR}/digest-$name.txt")
                         .venv-ci/bin/python -m jobs.delivery.verify_images "${RESULTS_DIR}/pods-$name.json" "$ref" linux amd64
                     done
+                    .venv-ci/bin/python -c 'import json,os,sys,urllib.request; base=os.environ["SCD_TEST_BASE_URL"].rstrip("/"); response=urllib.request.urlopen(base+"/api/ready",timeout=15); data=json.load(response); json.dump(data,sys.stdout); sys.exit(data.get("status")!="ready")' > "${RESULTS_DIR}/ingress-readiness.json"
                     export EVAL_JOB="evaluation-delivery-${BUILD_NUMBER}"
                     export EVAL_IMAGE=$(sed 's|^localhost:15000/|registry:5000/|' ${RESULTS_DIR}/digest-evaluation.txt)
                     .venv-ci/bin/python -c 'import os,yaml; p=yaml.safe_load(open("k8s/evaluation/fixture.yaml")); p["metadata"]["name"]=os.environ["EVAL_JOB"]; p["spec"]["template"]["spec"]["containers"][0]["image"]=os.environ["EVAL_IMAGE"]; yaml.safe_dump(p,open(os.environ["RESULTS_DIR"]+"/evaluation-job.yaml","w"))'
