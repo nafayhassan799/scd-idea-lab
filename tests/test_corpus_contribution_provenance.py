@@ -111,7 +111,8 @@ class CorpusContributionProvenanceTests(TestCase):
         path = Path(self.temp.name) / "student.jsonl"
         path.write_text("\n".join(entries) + "\n", encoding="utf-8")
         manifest = Path(self.temp.name) / "m6-manifest.json"
-        manifest.write_text(self.manifest.model_dump_json(), encoding="utf-8")
+        # PowerShell exports may include a UTF-8 BOM.
+        manifest.write_text(self.manifest.model_dump_json(), encoding="utf-8-sig")
         with (
             patch("jobs.scoring_model.contributions.load", return_value=[]),
             patch("jobs.scoring_model.contributions.scenarios", return_value=[]),

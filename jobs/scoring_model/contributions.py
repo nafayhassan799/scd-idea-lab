@@ -67,7 +67,7 @@ def audit(
                     raise ValueError("Corpus evidence requires a pinned snapshot and trusted M6 evidence manifest.")
                 if corpus is None:
                     corpus = load_snapshot(corpus_snapshot, snapshot_sha256)
-                    manifest = CorpusManifest.model_validate_json(corpus_manifest.read_bytes())
+                    manifest = CorpusManifest.model_validate_json(corpus_manifest.read_text(encoding="utf-8-sig"))
                 assert manifest is not None
                 verify_corpus_evidence(row.task.evidence, row.task.index_revision, corpus, manifest)
             signature = " ".join((idea.audience, *idea.core_features, *idea.differentiators))
