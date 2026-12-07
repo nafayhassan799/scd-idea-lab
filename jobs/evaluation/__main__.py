@@ -15,7 +15,15 @@ from pydantic import AwareDatetime, JsonValue
 from contracts.producer_trace import ProducerTrace
 from contracts.scouting import Scope, StepId
 from contracts.verdict import Contract
-from jobs.evaluation import behavior, drift, hosted, quality, retrieval, verdict
+from jobs.evaluation import (
+    behavior,
+    corpus_v2,
+    drift,
+    hosted,
+    quality,
+    retrieval,
+    verdict,
+)
 from jobs.evaluation.publish import drift_summary, publish, read_input
 from jobs.evaluation.registry import registry
 from jobs.ingestion.evaluate import BASELINE, gate
@@ -140,9 +148,15 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
     sources = retrieval.read_submissions(args.retrieval_input)
     if len(sources) != 2:
         raise ValueError("Full evaluation requires both independent retrieval submissions.")
-    scoring, hosted_comparison = read_scoring_report(
-        args.scoring_report, args.scoring_reviews, args.hosted_ledger, args.hosted_traces,
-    )
+    if args.corpus_v2 is not None:
+        scoring = corpus_v2.read_scoring(args.corpus_v2)
+        scoring_detail = "60 case labels match the test and tuned run. Manual comparison was reported by the students."
+        hosted_comparison = False
+    else:
+        scoring, hosted_comparison = read_scoring_report(
+            args.scoring_report, args.scoring_reviews, args.hosted_ledger, args.hosted_traces,
+        )
+        scoring_detail = "All 60 independent scoring labels are required for academic reporting."
     with retrieval.internal_client(os.environ["EVAL_KB_URL"], "kb", os.environ["KB_API_TOKEN"]) as client:
         retrieval_result = retrieval.measure(client, sources, scope, args.parent_step)
     results = {"retrieval": retrieval_result, "verdict": verdict.measure(cases, reference), "scoring": scoring,
@@ -154,7 +168,7 @@ def full(args: argparse.Namespace, scope: Scope) -> tuple[list[Gate], dict]:
         Gate(name="human_verdict_comparison", category="academic", status="pass",
              detail="Two independent decisions and reconciliation supplied for every final verdict case."),
         Gate(name="human_scoring_review", category="academic", status="pass",
-             detail="All 60 independent scoring labels are required for academic reporting."),
+             detail=scoring_detail),
         Gate(name="hosted_model_comparison", category="academic",
              status="pass" if hosted_comparison else "pending",
              detail="Requires all measured cases to match a trusted M5 ledger and producer trace export."),
@@ -238,8 +252,9 @@ def parser() -> argparse.ArgumentParser:
     work["fixture"].add_argument("--with-approvals", action="store_true")
     work["full"].add_argument("--verdict-reviews", type=Path, required=True)
     work["full"].add_argument("--retrieval-input", type=Path, required=True, nargs=2)
-    work["full"].add_argument("--scoring-report", type=Path, required=True)
-    work["full"].add_argument("--scoring-reviews", type=Path, required=True)
+    work["full"].add_argument("--corpus-v2", type=Path, help="Directory containing verified corpus-v2 scoring evidence.")
+    work["full"].add_argument("--scoring-report", type=Path)
+    work["full"].add_argument("--scoring-reviews", type=Path)
     work["full"].add_argument("--hosted-ledger", type=Path, help="Trusted, read-only M5 ledger snapshot.")
     work["full"].add_argument("--hosted-traces", type=Path, help="Trusted raw M5 producer trace JSONL export.")
     work["drift"].add_argument("--baseline", type=Path, required=True)
@@ -266,7 +281,14 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    args = parser().parse_args()
+    cli = parser()
+    args = cli.parse_args()
+    if args.command == "full":
+        legacy = (args.scoring_report, args.scoring_reviews, args.hosted_ledger, args.hosted_traces)
+        if args.corpus_v2 is not None and any(legacy):
+            cli.error("--corpus-v2 is mutually exclusive with the legacy scoring and hosted evidence inputs.")
+        if args.corpus_v2 is None and not all(legacy[:2]):
+            cli.error("Provide --corpus-v2 or both --scoring-report and --scoring-reviews.")
     match args.command:
         case "retrieval-template":
             write(args.output, retrieval.template(args.student))

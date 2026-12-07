@@ -40,10 +40,8 @@ spec:
                 - --retrieval-input
                 - /references/retrieval-irtaza.json
                 - /references/retrieval-nafay.json
-                - --scoring-report
-                - /references/scoring-reviewed.json
-                - --scoring-reviews
-                - /references/scoring-hand-checks.json
+                - --corpus-v2
+                - /references/corpus-v2
               env:
                 - name: RUN_ID
                   valueFrom:

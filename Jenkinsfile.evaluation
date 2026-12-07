@@ -106,6 +106,44 @@ pipeline {
                 '''
             }
         }
+        stage('Corpus-v2 academic evaluation') {
+            when {
+                expression { env.SCD_EVAL_KUBE_CONTEXT?.trim() || env.SCD_EVAL_IMAGE?.trim() }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    test -n "${SCD_EVAL_KUBE_CONTEXT:-}"
+                    case "${SCD_EVAL_IMAGE:-}" in *@sha256:*) ;; *) echo 'A digest-pinned evaluation image is required'; exit 1;; esac
+                    job_key=$(printf '%s' "$JOB_NAME" | cksum | cut -d ' ' -f 1)
+                    export ACADEMIC_JOB="evaluation-academic-${job_key}-${BUILD_NUMBER}"
+                    kubectl --context "$SCD_EVAL_KUBE_CONTEXT" -n idea-validator create \
+                      --dry-run=client --validate=false -f k8s/evaluation/nightly.yaml -o json \
+                      > "$RESULTS_DIR/academic-template.json"
+                    python3 - "$RESULTS_DIR/academic-template.json" <<'PY' > "$RESULTS_DIR/academic-job.json"
+import json
+import os
+from pathlib import Path
+import sys
+
+cron = json.loads(Path(sys.argv[1]).read_text())
+job = cron["spec"]["jobTemplate"]["spec"]
+container = job["template"]["spec"]["containers"][0]
+container["image"] = os.environ["SCD_EVAL_IMAGE"]
+container["command"] = ["/bin/sh", "-ec", 'python -m jobs.evaluation "$@"; cat "/reports/$RUN_ID/report.json"', "evaluate"]
+print(json.dumps({"apiVersion": "batch/v1", "kind": "Job",
+                  "metadata": {"name": os.environ["ACADEMIC_JOB"]}, "spec": job}))
+PY
+                    kubectl --context "$SCD_EVAL_KUBE_CONTEXT" -n idea-validator create -f "$RESULTS_DIR/academic-job.json"
+                    status=0
+                    kubectl --context "$SCD_EVAL_KUBE_CONTEXT" -n idea-validator wait \
+                      --for=condition=complete "job/$ACADEMIC_JOB" --timeout=20m || status=$?
+                    kubectl --context "$SCD_EVAL_KUBE_CONTEXT" -n idea-validator logs \
+                      "job/$ACADEMIC_JOB" > "$RESULTS_DIR/academic-job.log" || status=$?
+                    exit "$status"
+                '''
+            }
+        }
     }
     post {
         always {
