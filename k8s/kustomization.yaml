@@ -12,6 +12,7 @@ resources:
   - ideation.yaml
   - agentops.yaml
   - scouts.yaml
+  - scouts-scheduled.yaml
   - tools.yaml
   - kb.yaml
   - kb-db.yaml
