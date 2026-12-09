@@ -1,11 +1,66 @@
 """Verify the private corpus-v2 scoring evidence before reporting it."""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
 
 from contracts.validation_scoring import BackendDecision
+from contracts.verdict import Dimension
 from jobs.scoring_model.artifacts import sha256
+from jobs.scoring_model.prompts import parse_output, rubrics
+
+
+@dataclass(frozen=True)
+class CaseScope:
+    dimension: Dimension
+    rubric_version: str
+    qualifying_ids: tuple[str, ...]
+
+
+def case_scope(messages: list[dict], dimension: Dimension, version: str) -> CaseScope:
+    if [message["role"] for message in messages] != ["system", "user", "assistant"]:
+        raise ValueError("Unexpected corpus-v2 message roles.")
+    if not messages[0]["content"].startswith(f"Score only {dimension.value} using {version}."):
+        raise ValueError("The corpus-v2 case instruction disagrees with the pinned rubric.")
+    body = json.loads(messages[1]["content"])
+    ids = [item["evidence_id"] for item in body["evidence"]]
+    # The original benchmark admitted every excerpt included in the case.
+    qualifying = body.get("qualifying_ids", body.get("admissible_ids", ids))
+    if (
+        not isinstance(qualifying, list)
+        or not all(isinstance(id_, str) for id_ in ids + qualifying)
+        or len(ids) != len(set(ids))
+        or len(qualifying) != len(set(qualifying))
+        or not set(qualifying) <= set(ids)
+        or ("qualifying_ids" in body and "admissible_ids" in body and body["admissible_ids"] != qualifying)
+    ):
+        raise ValueError("Invalid corpus-v2 evidence admission.")
+    return CaseScope(dimension, version, tuple(qualifying))
+
+
+def verified_prediction(run: dict, scope: CaseScope, model: str) -> BackendDecision | None:
+    raw = run["raw"]
+    json_valid = False
+    prediction = None
+    if raw is not None:
+        if not isinstance(raw, str):
+            raise ValueError("Expected raw UTF-8 generation text.")
+        try:
+            json.loads(raw)
+        except json.JSONDecodeError:
+            pass
+        else:
+            json_valid = True
+            try:
+                prediction = parse_output(raw, scope, model)
+            except ValueError:
+                pass
+    if run["json_valid"] is not json_valid or run["prediction"] != (
+        prediction.model_dump(mode="json") if prediction is not None else None
+    ):
+        raise ValueError("Saved prediction disagrees with the raw generation and scoring contract.")
+    return prediction
 
 
 def read_scoring(root: Path) -> dict:
@@ -39,6 +94,7 @@ def read_scoring(root: Path) -> dict:
     ):
         raise ValueError("Corpus-v2 requires 60 distinct cases and two 30-case review assignments.")
 
+    specs = rubrics()
     errors = []
     valid = numeric = correct_abstentions = 0
     for line, (case, run, ref, entry) in enumerate(zip(cases, runs, refs, entries, strict=True), 1):
@@ -54,15 +110,14 @@ def read_scoring(root: Path) -> dict:
         ):
             raise ValueError(f"Corpus-v2 reference mismatch on test row {line}.")
         numeric += target["score"] is not None
-        if run["prediction"] is None:
+        dimension = Dimension(ref["dimension"])
+        try:
+            scope = case_scope(messages, dimension, specs[dimension]["version"])
+            prediction = verified_prediction(run, scope, report["model"])
+        except ValueError as exc:
+            raise ValueError(f"Corpus-v2 prediction mismatch on test row {line}.") from exc
+        if prediction is None:
             continue
-        prediction = BackendDecision.model_validate(run["prediction"])
-        evidence_ids = {item["evidence_id"] for item in json.loads(messages[1]["content"])["evidence"]}
-        if (
-            prediction.model != report["model"] or prediction.dimension != ref["dimension"]
-            or not set(prediction.evidence_ids) <= evidence_ids or run["json_valid"] is not True
-        ):
-            raise ValueError(f"Corpus-v2 prediction mismatch on test row {line}.")
         valid += 1
         if target["score"] is None:
             correct_abstentions += prediction.score is None

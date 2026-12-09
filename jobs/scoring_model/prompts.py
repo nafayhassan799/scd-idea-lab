@@ -1,8 +1,9 @@
 """One prompt boundary shared by training, local inference and M5 fallback."""
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml  # type: ignore[import-untyped]
 
@@ -130,7 +131,18 @@ def target_text(decision: BackendDecision) -> str:
                       ensure_ascii=False, separators=(",", ":"))
 
 
-def parse_output(raw: str, task: RubricTask, model: str) -> BackendDecision:
+class ScoreOutputScope(Protocol):
+    @property
+    def dimension(self) -> Dimension: ...
+
+    @property
+    def rubric_version(self) -> str: ...
+
+    @property
+    def qualifying_ids(self) -> Sequence[str]: ...
+
+
+def parse_output(raw: str, task: ScoreOutputScope, model: str) -> BackendDecision:
     if len(raw.encode("utf-8")) > MAX_RESPONSE_BYTES:
         raise ValueError("Output exceeded its byte bound.")
 
