@@ -30,6 +30,9 @@ spec:
         - podSelector:
             matchLabels:
               app: scouts
+        - podSelector:
+            matchLabels:
+              app: scheduled-scout
       ports:
         - protocol: TCP
           port: 8000
@@ -56,3 +59,21 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scheduled-scout-connections
+spec:
+  podSelector:
+    matchLabels:
+      app: scheduled-scout
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: tools
+      ports:
+        - protocol: TCP
+          port: 8000

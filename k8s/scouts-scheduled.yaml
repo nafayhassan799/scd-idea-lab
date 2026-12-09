@@ -1,0 +1,61 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: scouts-collection
+spec:
+  schedule: "25 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      template:
+        metadata:
+          labels:
+            app: scheduled-scout
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: scout
+              image: idea-lab/scouts:local
+              command: ["python", "-m", "services.scouts.cli"]
+              args: ["--job-id", "scout-$(POD_UID)", "--query", "developer tools", "--limit", "1", "--admit-scheduled-budget"]
+              env:
+                - name: POD_UID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.uid
+                - name: SCOUTS_TOOLS_URL
+                  value: http://tools:8000
+                - name: TOOLS_FETCH_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: tools-fetch-credentials
+                      key: token
+                - name: TOOLS_BUDGET_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: tools-budget-credentials
+                      key: token
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 128Mi

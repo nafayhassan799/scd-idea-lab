@@ -174,3 +174,23 @@ The smoke test retrieves evidence, resolves each returned citation, and checks a
 The local ingress uses HTTP, and browser authentication requests share the gateway's proxy-address quota.
 
 See the [local verification record](../docs/kubernetes-smoke.md) for the first deployment results.
+
+### Scheduled scouting
+
+`scouts-collection` runs a bounded GitHub, Hacker News and npm sample daily at
+02:25 UTC. The Job admits an eight-page, eight-step budget before collection.
+The dedicated Job pod talks to M5 and writes the source outcomes to its log.
+It does not import those results into the knowledge base.
+
+The base manifests include the CronJob. For an existing Phase 7 cluster, apply
+`k8s/scouting-network.yaml` and create the CronJob with the newly built Scout
+image digest from delivery. Replace `idea-lab/scouts:local` in the CronJob
+manifest before applying it. Use the `idea-validator` namespace.
+
+To trigger the same workload on demand:
+
+```powershell
+kubectl -n idea-validator create job scouts-collection-demo --from=cronjob/scouts-collection
+kubectl -n idea-validator wait --for=condition=complete job/scouts-collection-demo --timeout=130s
+kubectl -n idea-validator logs job/scouts-collection-demo
+```

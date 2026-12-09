@@ -4,6 +4,7 @@ namespace: idea-validator
 resources:
   - ../kb.yaml
   - ../scouts.yaml
+  - ../scouts-scheduled.yaml
   - ../tools.yaml
   - ../scouting-network.yaml
   - ../trends/trends.yaml
