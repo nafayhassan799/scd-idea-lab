@@ -7,7 +7,7 @@ from pydantic import Field
 from contracts.scouting import Correlated, ScopeId
 from contracts.verdict import Contract
 
-GROQ_MODEL = "llama-3.1-8b-instant"
+GROQ_MODEL = "qwen/qwen3.8-27b"
 HOSTED_MODEL = "groq/" + GROQ_MODEL
 ABSTENTION_MODEL = "m10-abstention-v1"
 
@@ -34,7 +34,7 @@ class HostedInference(Correlated):
 
 class HostedResponse(Contract):
     schema_version: Literal["1"] = "1"
-    model: Literal["groq/llama-3.1-8b-instant"] = "groq/llama-3.1-8b-instant"
+    model: Literal["groq/qwen/qwen3.8-27b"] = "groq/qwen/qwen3.8-27b"
     text: Annotated[str, Field(min_length=1, max_length=8192)]
     input_tokens: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] | None
     output_tokens: Annotated[int, Field(strict=True, ge=0, le=1_000_000)] | None
